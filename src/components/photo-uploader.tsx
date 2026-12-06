@@ -1,12 +1,29 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { finishPhoto, startPhoto } from '@/app/actions/media'
+import { uploadResumable } from '@/lib/resumable-upload'
 import { uploadDirect } from '@/lib/direct-upload'
 import { acceptedPhotos, adminVideoLimit, isProjectVideo, photoLimit } from '@/lib/media-fields'
 
-type Task = { id: string; file: File; mime: string; progress: number; state: 'ready' | 'busy' | 'error' | 'done'; message?: string }
+type Task = { id: string; file: File; mime: string; progress: number; state: 'ready' | 'busy' | 'error' | 'done'; message?: string; resumableUrl?: string; resumeFailed?: boolean }
+
+function LocalPreview({ task }: { task: Task }) {
+  const element = useRef<HTMLImageElement | HTMLVideoElement | null>(null)
+  useEffect(() => {
+    const target = element.current
+    if (!target) return
+    const url = URL.createObjectURL(task.file)
+    target.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [task.file])
+  if (task.mime === 'image/heic' || task.mime === 'image/heif') return null
+  const assign = (node: HTMLImageElement | HTMLVideoElement | null) => { element.current = node }
+  if (isProjectVideo(task.mime)) return <video ref={assign} controls playsInline preload="none" aria-label="Lokale Videovorschau" className="max-h-48" />
+  // eslint-disable-next-line @next/next/no-img-element -- Local file selection uses a temporary blob URL.
+  return <img ref={assign} alt="Lokale Fotovorschau" className="max-h-48 object-contain" />
+}
 
 export function PhotoUploader({ days }: { days: { id: string; date: string; title: string }[] }) {
   const router = useRouter()
@@ -37,7 +54,7 @@ export function PhotoUploader({ days }: { days: { id: string; date: string; titl
     setTasks((current) => current.map((task) => task.id === id ? { ...task, ...change } : task))
   }
 
-  async function upload(selected: Task[]) {
+  async function upload(selected: Task[], fallback = false) {
     setBusy(true)
     try {
       for (const task of selected) {
@@ -45,9 +62,19 @@ export function PhotoUploader({ days }: { days: { id: string; date: string; titl
         try {
           const digest = await crypto.subtle.digest('SHA-256', await task.file.arrayBuffer())
           const checksum = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
-          const start = await startPhoto(task.id, task.file.name, task.mime, task.file.size, day || null, checksum)
+          const start = await startPhoto(task.id, task.file.name, task.mime, task.file.size, day || null, checksum, fallback)
           if (start.error) { update(task.id, { state: 'error', message: start.error }); continue }
           if (start.saved) { update(task.id, { state: 'done', progress: 100, message: start.duplicate ? 'Dieses Original gibt es bereits in den Projektmedien.' : 'Bereits gespeichert.' }); continue }
+          if (start.resumable) {
+            update(task.id, { message: task.resumableUrl ? 'Upload wird fortgesetzt …' : 'Wird in Teilen hochgeladen …' })
+            const result = await uploadResumable(start.resumable, task.file, task.mime, task.resumableUrl,
+              (value) => update(task.id, { progress: value }))
+            if (!result.completed) {
+              update(task.id, { state: 'error', resumeFailed: true, resumableUrl: result.uploadUrl,
+                message: 'Der Upload wurde unterbrochen. Versuche ihn fortzusetzen oder starte einen Direktupload.' })
+              continue
+            }
+          }
           if (start.url) {
             update(task.id, { message: 'Wird hochgeladen …' })
             const ok = await uploadDirect(start.url, task.file, task.mime, (value) => update(task.id, { progress: value }), start.apiKey)
@@ -95,10 +122,13 @@ export function PhotoUploader({ days }: { days: { id: string; date: string; titl
     {notice && <p role="status">{notice}</p>}
     {tasks.map((task) => <div key={task.id} className="panel p-3 section-stack break-words">
       <span>{task.file.name}</span>
+      {task.state === 'ready' && <LocalPreview task={task} />}
       <p role={task.state === 'error' ? 'alert' : 'status'}>{task.message}</p>
       {task.state === 'busy' && <progress aria-label={`Uploadfortschritt für ${task.file.name}`} value={task.progress} max={100} />}
       {!busy && task.state === 'error' && task.file.size <= (isProjectVideo(task.mime) ? adminVideoLimit : photoLimit) &&
         <button type="button" className="button button-secondary" onClick={() => upload([task])}>Erneut versuchen</button>}
+      {!busy && task.state === 'error' && task.resumeFailed &&
+        <button type="button" className="button button-secondary" onClick={() => upload([task], true)}>Als Direktupload erneut senden</button>}
       {!busy && (task.state === 'ready' || task.state === 'error') &&
         <button type="button" className="button button-secondary" onClick={() => setTasks((current) => current.filter(({ id }) => id !== task.id))}>Aus Auswahl entfernen</button>}
     </div>)}

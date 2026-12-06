@@ -1,5 +1,8 @@
 begin;
 
+alter table public.project_media add column resumable boolean not null default false;
+grant insert (resumable) on public.project_media to authenticated;
+
 -- Keep old restore paths so retries cannot leave untracked staging objects.
 create table public.archive_restore_uploads (
   project_id uuid not null references public.projects(id) on delete cascade,
@@ -31,7 +34,7 @@ returns table (kind text, id uuid, operation uuid)
 language sql stable security definer set search_path = ''
 as $$
   (select 'photo'::text,m.id,null::uuid from public.project_media m
-    where m.project_id = p_project and m.status = 'pending' and m.created_at < now() - interval '4 hours'
+    where m.project_id = p_project and m.status = 'pending' and m.created_at < now() - case when m.resumable then interval '26 hours' else interval '4 hours' end
     order by m.created_at,m.id limit 24)
   union all
   (select 'document', d.id,null::uuid from public.project_documents d
@@ -48,7 +51,8 @@ returns boolean language plpgsql security definer set search_path = ''
 as $$
 begin
   if p_kind = 'photo' then
-    delete from public.project_media where project_id = p_project and id = p_asset and status = 'pending' and created_at < now() - interval '4 hours';
+    delete from public.project_media where project_id = p_project and id = p_asset and status = 'pending'
+      and created_at < now() - case when resumable then interval '26 hours' else interval '4 hours' end;
   elsif p_kind = 'document' then
     delete from public.project_documents where project_id = p_project and id = p_asset and state = 'pending' and created_at < now() - interval '4 hours';
   elsif p_kind = 'restore' then

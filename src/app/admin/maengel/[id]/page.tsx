@@ -22,7 +22,7 @@ export default async function DefectDetail({ params }: { params: Promise<{ id: s
     taskChoices(access),
     client.from('defect_photos').select('photo_id, stage').eq('project_id', projectId).eq('defect_id', id).order('created_at'),
     client.from('project_media').select('id, original_name, caption, annotations').eq('project_id', projectId)
-      .eq('status', 'ready').eq('is_published', false).order('created_at', { ascending: false }).limit(300),
+      .eq('status', 'ready').not('original_mime', 'like', 'video/%').eq('is_published', false).order('created_at', { ascending: false }).limit(300),
     client.from('defect_history').select('*').eq('project_id', projectId).eq('defect_id', id).order('created_at', { ascending: false }),
   ])
   if (result.error) return <p className="notice notice-error" role="alert">Der Mangel konnte nicht geladen werden.</p>

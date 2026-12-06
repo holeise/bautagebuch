@@ -2,8 +2,9 @@ import type { NextConfig } from 'next'
 
 const config: NextConfig = {
   poweredByHeader: false,
+  experimental: { useTypeScriptCli: false },
   serverExternalPackages: ['exifr', 'ffmpeg-static'],
-  outputFileTracingIncludes: { '/beitragen': ['./node_modules/ffmpeg-static/ffmpeg'], '/admin/medien': ['./node_modules/ffmpeg-static/ffmpeg'] },
+  outputFileTracingIncludes: { '/beitragen': ['./node_modules/ffmpeg-static/ffmpeg'], '/admin/medien': ['./node_modules/ffmpeg-static/ffmpeg'], '/pdf-worker': ['./node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs'] },
   async headers() {
     return [
       {

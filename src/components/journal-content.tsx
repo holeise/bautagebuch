@@ -37,7 +37,7 @@ export function JournalContent({ day, media = [] }: { day: PublishedDay; media?:
               <a href={`/api/medien/${item.id}`} aria-label={`Foto öffnen: ${item.caption}`} key={position}>
                 <MarkedPhoto id={item.id} alt={item.caption} marks={item.annotations} />
               </a> : item.kind === 'video' ? <video key={position} src={`/api/medien/${item.id}`} controls playsInline preload="none"
-                aria-label={item.caption} className="w-full max-h-[34rem] rounded-lg" /> : <GuestMediaContent key={position} item={{ id: item.id, preview_mime: item.kind === 'guest-video' ? 'video/mp4' : 'image/webp' }} caption={item.caption} />)}
+                aria-label={item.caption} className="w-full max-h-[34rem] rounded-lg" /> : <GuestMediaContent key={position} item={{ id: item.id, annotations: item.annotations, preview_mime: item.kind === 'guest-video' ? 'video/mp4' : 'image/webp' }} caption={item.caption} />)}
           </div>
           {text && <figcaption className="whitespace-pre-wrap">{text}</figcaption>}
         </figure>

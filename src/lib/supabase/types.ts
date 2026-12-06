@@ -72,6 +72,8 @@ export type Database = {
       defect_photos: Table<DefectPhoto, Pick<DefectPhoto, 'stage'>, Omit<DefectPhoto, 'created_at'>>
       meetings: Table<Meeting, Pick<Meeting, 'notes' | 'sketch' | 'background_id'>, Pick<Meeting, 'project_id' | 'title' | 'meeting_date'>>
       meeting_contacts: Table<{ project_id: string; meeting_id: string; contact_id: string }>
+      task_dependencies: Table<{ project_id: string; task_id: string; predecessor_id: string; created_at: string },
+        never, { project_id: string; task_id: string; predecessor_id: string }>
       project_tasks: Table<ProjectTask, Omit<ProjectTask, 'project_id' | 'id' | 'created_at'>, Omit<ProjectTask, 'id' | 'created_at'>>
       project_documents: Table<ProjectDocument, Pick<ProjectDocument, 'state'>, Omit<ProjectDocument, 'state' | 'created_at'>>
       budget_settings: Table<{ project_id: string; limit_cents: number }, { limit_cents: number }, { project_id: string; limit_cents: number }>
@@ -86,7 +88,7 @@ export type Database = {
         Pick<Contribution, 'day_id' | 'contribution_date' | 'author_name' | 'message' | 'status'>>
       project_media: Table<MediaRow,
         Partial<Pick<MediaRow, 'day_id' | 'preview_bytes' | 'status' | 'captured_on' | 'caption' | 'position' | 'is_published' | 'is_cover' | 'annotations'>>,
-        Pick<MediaRow, 'id' | 'project_id' | 'day_id' | 'original_name' | 'original_mime' | 'original_bytes'>>
+        Pick<MediaRow, 'id' | 'project_id' | 'day_id' | 'original_name' | 'original_mime' | 'original_bytes'> & { resumable?: boolean }>
       journal_days: Table<JournalDay, JournalDraft, Pick<JournalDraft, 'title' | 'day_date'> & { project_id: string }>
       journal_publications: Table<PublishedDay & { project_id: string; published_version: number; published_at: string }>
       visitor_invites: Table<
@@ -158,6 +160,8 @@ export type Database = {
       read_visitor_contributions: { Args: { p_secret: string; p_day_id: string }; Returns: Pick<Contribution, 'id' | 'message'>[] }
       end_visitor_session: { Args: { p_secret: string }; Returns: undefined }
       project_storage_account: { Args: { p_project: string }; Returns: { registered: number; committed: number }[] }
+      save_guest_annotations: { Args: { p_project: string; p_asset: string; p_annotations: Annotation[]; p_confirm: boolean }; Returns: boolean }
+      read_guest_annotations: { Args: { p_secret: string; p_ids: string[] }; Returns: { id: string; annotations: Annotation[] }[] }
       expired_admin_uploads: { Args: { p_project: string }; Returns: { kind: 'photo' | 'document' | 'restore'; id: string; operation: string | null }[] }
       finish_expired_admin_upload: { Args: { p_project: string; p_kind: string; p_asset: string; p_operation: string | null }; Returns: boolean }
       archive_photo_quality: { Args: { p_project: string }; Returns: number }

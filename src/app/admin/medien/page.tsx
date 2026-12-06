@@ -24,6 +24,11 @@ export default async function AdminMedia({ searchParams }: { searchParams: Promi
   const days = (journal.data ?? []).map(({ id, day_date, title }) => ({ id, rawDate: day_date, date: formatDate(day_date), title }))
   const bytes = usage.data
 
+  const ids = images.data?.slice(0, 24).map(({ id }) => id) ?? []
+  const archive = ids.length ? await client.from('archive_assets').select('source_id, storage_state')
+    .eq('project_id', projectId).eq('source_kind', 'photo').in('source_id', ids) : { data: [], error: null }
+  const location = new Map(archive.data?.map(({ source_id, storage_state }) => [source_id, storage_state]))
+
   return <div className="page-stack">
     <div className="page-heading"><h1>Medien verwalten</h1></div>
     {bytes !== null && <p className="notice">
@@ -32,10 +37,12 @@ export default async function AdminMedia({ searchParams }: { searchParams: Promi
     </p>}
     {journal.error && <p className="notice notice-error" role="alert">Die Bautage zur Zuordnung konnten nicht geladen werden.</p>}
     <PhotoUploader days={days} />
+    {archive.error && <p className="notice notice-error" role="alert">Der Speicherstand der Originale konnte nicht geladen werden.</p>}
     {images.error && <p className="notice notice-error" role="alert">Die Medien konnten nicht geladen werden.</p>}
     {images.data?.length === 0 && <p>Es wurden noch keine Medien hinzugefügt.</p>}
     {images.data?.slice(0, 24).map((photo) => {
       const video = isProjectVideo(photo.original_mime)
+      const storage = location.get(photo.id) ?? 'online'
       const match = days.find((day) => day.rawDate === photo.captured_on)
       return <details key={photo.id} className="form-panel">
         <summary className="cursor-pointer break-words py-2 font-semibold">{photo.original_name} · {
@@ -52,7 +59,9 @@ export default async function AdminMedia({ searchParams }: { searchParams: Promi
           {photo.captured_on && <p>Aufnahmedatum {formatDate(photo.captured_on)}. {match && !photo.day_id && `Vorschlag für die Zuordnung: ${match.title}.`}</p>}
           {photo.status === 'pending' && <p>Der Upload oder die Dateiprüfung ist noch offen. Freigabe und Download stehen nach der Verarbeitung zur Verfügung.</p>}
           {photo.status === 'original_only' && <p>Dieses HEIC-Foto konnte nicht als Web-Vorschau verarbeitet werden. Erstelle auf deinem Gerät eine JPEG-Kopie und lade sie für die Galerie hoch.</p>}
-          {photo.status !== 'pending' && <a className="text-link" href={`/admin/medien/${photo.id}/original`}>Original laden</a>}
+          {photo.status !== 'pending' && !archive.error && (storage === 'online'
+            ? <a className="text-link" href={`/admin/medien/${photo.id}/original`}>Online-Original laden</a>
+            : <Link className="text-link" href="/admin/icloud">{storage === 'archive_only' ? 'Original nur im iCloud-Archiv' : 'Original wird bearbeitet'}</Link>)}
           <ActionForm action={savePhoto.bind(null, photo.id)} submit="Medieneinstellungen speichern">
             <label className="field">Bautag
               <select name="day" defaultValue={photo.day_id ?? ''}>

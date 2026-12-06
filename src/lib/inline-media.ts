@@ -6,7 +6,7 @@ import { isProjectVideo } from './media-fields'
 import type { GuestPreviewMime } from './guest-media-fields'
 
 export function inlineMediaItems(photos: { id: string; caption: string; preview_mime?: GuestPreviewMime; original_mime?: string; is_published?: boolean; annotations?: Annotation[] }[],
-  guest: { id: string; preview_mime: GuestPreviewMime; original_name?: string }[]): InlineMedia[] {
+  guest: { id: string; preview_mime: GuestPreviewMime; original_name?: string; annotations?: Annotation[] }[]): InlineMedia[] {
   return [
     ...photos.map((item, index): InlineMedia => {
       const video = item.preview_mime === 'video/mp4' || isProjectVideo(item.original_mime ?? '')
@@ -17,7 +17,7 @@ export function inlineMediaItems(photos: { id: string; caption: string; preview_
     }),
     ...guest.map((item, index): InlineMedia => ({
       id: item.id, caption: item.original_name || `Besuchermedium ${index + 1}`,
-      kind: item.preview_mime === 'video/mp4' ? 'guest-video' : 'guest-photo', shared: true,
+      kind: item.preview_mime === 'video/mp4' ? 'guest-video' : 'guest-photo', shared: true, annotations: item.annotations,
     })),
   ]
 }

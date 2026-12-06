@@ -1,3 +1,8 @@
+import { execFileSync } from 'node:child_process'
+import ffmpeg from 'ffmpeg-static'
+import { randomBytes } from 'node:crypto'
+import sharp from 'sharp'
+import { jsPDF } from 'jspdf'
 import { expect, test, type Page } from '@playwright/test'
 
 async function login(page: Page) {
@@ -306,7 +311,7 @@ test('Besucherfotos und Videos bleiben bis zur Freigabe privat und sind nach Wid
   await expect(guest.getByText(/Dein Beitrag ist eingegangen/)).toBeVisible({ timeout: 45_000 })
 
   await page.goto('/admin/medieneingang')
-  const original = await page.getByRole('link', { name: 'Privates Original laden' }).first().getAttribute('href')
+  const original = await page.getByRole('listitem').filter({ hasText: 'richtfest.jpg' }).getByRole('link', { name: 'Privates Original laden' }).getAttribute('href')
   if (!original) throw new Error('Der Original-Link fehlt.')
   const preview = original.split('?')[0]
   expect((await guest.request.get(preview)).status()).toBe(404)
@@ -445,4 +450,162 @@ test('Besprechungsnotizen speichern eine Skizze, verknüpfen eine Planaufgabe un
   await expect(page.getByRole('heading', { name: 'Plan freigeben' })).toBeVisible()
   await page.getByRole('link', { name: 'Besprechung', exact: true }).click()
   await expect(page.getByRole('link', { name: 'Plan freigeben' })).toBeVisible()
+})
+
+test('öffentliche Vorschauen bleiben einzeln widerrufbar und Originale sind nie öffentlich', async ({ page, request }) => {
+  const seed = await request.post('http://127.0.0.1:3102/fixture/phase3', {
+    data: { seed: true, mode: 'public', token: 'k'.repeat(43) },
+  })
+  expect(seed.ok()).toBe(true)
+  const { media, day, hidden } = await seed.json()
+  await page.goto('/bautagebuch')
+  await expect(page.getByRole('link', { name: 'Öffentlicher Prüfbautag' })).toBeVisible()
+  await expect(page.getByText('Nur eingeladene Besucher')).toHaveCount(0)
+  const unavailable = await request.get(`/bautagebuch/${hidden}`)
+  // App Router may have already streamed the shared layout before calling notFound.
+  expect([200, 404]).toContain(unavailable.status())
+  const unavailableBody = await unavailable.text()
+  expect(unavailableBody).not.toContain('Nur eingeladene Besucher')
+  expect(unavailableBody).toContain('NEXT_HTTP_ERROR_FALLBACK;404')
+  await page.goto(`/bautagebuch/${day}`)
+  await expect(page.locator('video').first()).toHaveAttribute('src', `/api/medien/${media}`)
+  const ranged = await request.get(`/api/medien/${media}`, { headers: { Range: 'bytes=0-7' } })
+  expect(ranged.status()).toBe(206)
+  expect(ranged.headers()['cache-control']).toBe('private, no-store')
+  expect(ranged.headers()['content-type']).toBe('video/mp4')
+  expect((await request.get(`/admin/medien/${media}/original`, { maxRedirects: 0 })).status()).toBe(307)
+  expect((await request.get(`/api/gastmedien/${media}?original=1`)).status()).toBe(404)
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: 'Fotos & Erlebnisse beitragen' })).toHaveCount(0)
+
+  expect((await request.post('http://127.0.0.1:3102/fixture/phase3', { data: { mode: 'mixed' } })).ok()).toBe(true)
+  expect((await request.get(`/api/medien/${media}`)).ok()).toBe(true)
+  await page.goto('/galerie')
+  await expect(page.getByRole('heading', { name: 'Galerie' })).toHaveCount(0)
+  expect((await request.post('http://127.0.0.1:3102/fixture/phase3', { data: { mode: 'private' } })).ok()).toBe(true)
+  expect((await request.get(`/api/medien/${media}`)).status()).toBe(404)
+})
+
+test('ein Mac-Zugang kann nach Unterbrechung denselben Archivjob laden und wird widerrufen', async ({ page, request }) => {
+  const token = 'j'.repeat(43)
+  const seed = await request.post('http://127.0.0.1:3102/fixture/phase3', { data: { seed: true, token } })
+  expect(seed.ok()).toBe(true)
+  const { original, media } = await seed.json()
+  const headers = { Authorization: 'Bearer ' + token }
+  const first = await request.post('/api/archiv/arbeit', { headers })
+  expect(first.status()).toBe(200)
+  const job = await first.json()
+  expect(job.path).toContain('Originalvideos')
+  expect(job.path).toContain(media)
+  expect(job.sha256).toMatch(/^[a-f0-9]{64}$/)
+  expect(job.bytes).toBe(original.length)
+  expect(await (await request.get(job.url)).text()).toBe(original)
+  const next = await request.post('/api/archiv/arbeit', { headers })
+  expect(await next.json()).toMatchObject({ id: job.id, lease: job.lease, path: job.path, sha256: job.sha256 })
+  const completed = await request.post('/api/archiv/ergebnis', {
+    headers, data: { id: job.id, lease: job.lease, sha256: job.sha256, cloud: 'waiting' },
+  })
+  expect(completed.status()).toBe(204)
+  expect((await request.post('/api/archiv/arbeit', { headers })).status()).toBe(204)
+  await login(page)
+  const archived = await request.post('http://127.0.0.1:3102/fixture/phase3', {
+    data: { restore: true, asset: job.id, sha: job.sha256 },
+  })
+  expect(archived.ok()).toBe(true)
+  expect((await page.request.get('/admin/export/download?format=zip')).status()).toBe(409)
+  const part = await page.request.get('/admin/export/download?format=zip&teil=1&online=1')
+  expect(part.ok()).toBe(true)
+  const output = (await part.body()).toString('utf8')
+  expect(output).toContain('"online_only": true')
+  expect(output).toContain(job.sha256)
+  expect(output).not.toContain(original)
+  await request.post('http://127.0.0.1:3102/fixture/phase3', { data: { revoke: true } })
+  expect((await request.post('/api/archiv/arbeit', { headers })).status()).toBe(401)
+})
+
+test('eine PDF-Planseite bleibt als privater Besprechungshintergrund und erscheint im PDF-Bericht', async ({ page }) => {
+  await login(page)
+  await page.goto('/admin/besprechungen')
+  await page.getByLabel('Titel', { exact: true }).fill('PDF-Plan prüfen')
+  await page.getByLabel('Datum', { exact: true }).fill('2026-04-04')
+  await page.getByRole('button', { name: 'Besprechung anlegen', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'PDF-Plan prüfen' })).toBeVisible()
+  const plan = new jsPDF()
+  plan.text('Plan erste Seite', 12, 16)
+  plan.addPage()
+  plan.rect(20, 20, 80, 60)
+  await page.getByText('PDF-Plan als Zeichenhintergrund übernehmen').click()
+  await page.getByLabel('PDF-Plan auswählen').setInputFiles({
+    name: 'Pruefplan.pdf', mimeType: 'application/pdf', buffer: Buffer.from(plan.output('arraybuffer')),
+  })
+  await page.getByLabel('Seite', { exact: true }).fill('2')
+  await page.getByRole('button', { name: 'PDF-Seite als Hintergrund verwenden' }).click()
+  await expect(page.getByText('Plan als Hintergrund ausgewählt.')).toBeVisible()
+  await expect(page.getByText('Notizen gespeichert.', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('link', { name: 'Original laden · Pruefplan.pdf' })).toBeVisible()
+  await expect(page.getByLabel('Hintergrund der Zeichenfläche').locator('option:checked')).toHaveText('Pruefplan – Seite 2.jpg')
+  const response = await page.request.get(new URL(page.url()).pathname + '/export')
+  expect(response.ok()).toBe(true)
+  expect((await response.body()).toString('latin1')).toContain('/Subtype /Image')
+})
+
+test('ein größerer Admin-Upload wird nach unterbrochener Bestätigung ab dem gespeicherten Byte fortgesetzt', async ({ page, request }) => {
+  await login(page)
+  await page.goto('/admin/medien')
+  const bytes = await sharp(randomBytes(1800 * 1300 * 3), {
+    raw: { width: 1800, height: 1300, channels: 3 },
+  }).png({ compressionLevel: 0 }).toBuffer()
+  await page.getByLabel('Fotomediathek oder Dateien').setInputFiles({ name: 'Gross.png', mimeType: 'image/png', buffer: bytes })
+  await page.getByRole('button', { name: 'Medien hochladen' }).click()
+  const result = () => request.get('http://127.0.0.1:3102/fixture/tus-result').then((reply) => reply.json())
+  await expect.poll(result).toEqual([{ length: bytes.length, received: bytes.length, probes: expect.any(Number) }])
+  expect((await result())[0].probes).toBeGreaterThan(0)
+  await expect(page.getByText('Original und Web-Vorschau gespeichert.')).toBeVisible()
+})
+
+test('Gäste können PDF und Audio zur privaten Prüfung einreichen', async ({ request, browser, baseURL, page }) => {
+  const guest = await browser.newPage({ baseURL, ignoreHTTPSErrors: true })
+  const token = 'i'.repeat(43)
+  expect((await request.post('http://127.0.0.1:3102/fixture/visitor', { data: { token, scope: 'upload' } })).ok()).toBe(true)
+  await guest.goto('/einladung#' + token)
+  await expect(guest).toHaveURL('/beitragen')
+  await guest.getByLabel('Datum', { exact: true }).fill('2026-04-04')
+  const pdf = new jsPDF()
+  pdf.text('Privater Testbeleg', 12, 16)
+  if (!ffmpeg) throw new Error('Das Testprogramm für Audiodateien fehlt.')
+  const audio = execFileSync(ffmpeg, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=880', '-t', '0.2', '-f', 'mp3', 'pipe:1'])
+  await guest.getByLabel('Private PDF- oder Audiodateien auswählen').setInputFiles([
+    { name: 'Privater-Testbeleg.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf.output('arraybuffer')) },
+    { name: 'Private-Testaufnahme.mp3', mimeType: 'audio/mpeg', buffer: audio },
+  ])
+  await guest.getByRole('button', { name: 'Beitrag einreichen' }).click()
+  await expect(guest.getByText('Dein Beitrag ist eingegangen', { exact: false })).toBeVisible({ timeout: 45_000 })
+  await login(page)
+  await page.goto('/admin/medieneingang')
+  await expect(page.getByText('Privater-Testbeleg.pdf', { exact: true })).toBeVisible()
+  await expect(page.getByText('Private-Testaufnahme.mp3', { exact: true })).toBeVisible()
+  const original = await page.getByRole('link', { name: 'Privates Original laden' }).first().getAttribute('href')
+  expect(original).toBeTruthy()
+  expect((await guest.request.get(original!)).status()).toBe(404)
+  expect((await page.request.get(original!, { maxRedirects: 0 })).status()).toBe(302)
+  await guest.close()
+})
+
+test('Admins laden ein MP4 direkt hoch und können die erzeugte Online-Version mit Bytebereich lesen', async ({ page }) => {
+  await login(page)
+  await page.goto('/admin/medien')
+  if (!ffmpeg) throw new Error('Das Testprogramm für Videodateien fehlt.')
+  const clip = execFileSync(ffmpeg, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=64x64',
+    '-t', '0.2', '-c:v', 'libx264', '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4', 'pipe:1'])
+  await page.getByLabel('Fotomediathek oder Dateien').setInputFiles({ name: 'Kurzer-Testclip.mp4', mimeType: 'video/mp4', buffer: clip })
+  await page.getByRole('button', { name: 'Medien hochladen' }).click()
+  await expect(page.getByText('Original und Web-Vorschau gespeichert.')).toBeVisible()
+  await page.getByText('Kurzer-Testclip.mp4 · Privat').click()
+  const src = await page.getByLabel('Video zum Bautag').getAttribute('src')
+  expect(src).toBeTruthy()
+  const response = await page.request.get(src!, { headers: { Range: 'bytes=0-63' } })
+  expect(response.status()).toBe(206)
+  expect(response.headers()['content-type']).toBe('video/mp4')
+  expect((await response.body()).toString('ascii', 4, 8)).toBe('ftyp')
 })

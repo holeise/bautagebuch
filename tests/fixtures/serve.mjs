@@ -17,6 +17,7 @@ const serviceKey = 'supabase_service_regression_fixture'
 const objects = new Map()
 const signedUploads = new Map()
 const signedPreviews = new Map()
+const resumableUploads = new Map()
 const activeSessions = new Map()
 const refreshSessions = new Map()
 
@@ -56,7 +57,7 @@ for (const migration of ['20261206001300_meetings_and_schedule.sql', '2026120600
 }
 await db.exec(await readFile(new URL('../../supabase/migrations/20261206001500_weather_and_assistant.sql', import.meta.url), 'utf8'))
 await db.exec(await readFile(new URL('../../supabase/migrations/20261206001600_gallery_and_storage_usage.sql', import.meta.url), 'utf8'))
-for (const migration of ['20261206001700_icloud_archive.sql', '20261206001800_storage_reservations.sql', '20261206001900_web_publication.sql', '20261206002000_admin_video.sql', '20261206002100_expired_uploads.sql']) {
+for (const migration of ['20261206001700_icloud_archive.sql', '20261206001800_storage_reservations.sql', '20261206001900_web_publication.sql', '20261206002000_admin_video.sql', '20261206002100_expired_uploads.sql', '20261206002200_schedule_dependencies.sql', '20261206002300_guest_annotations.sql', '20261206002400_guest_attachments.sql']) {
   await db.exec(await readFile(new URL('../../supabase/migrations/' + migration, import.meta.url), 'utf8'))
 }
 await db.query('insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())', [adminId, admin.email])
@@ -124,6 +125,7 @@ async function handle(request, response) {
     objects.clear()
     signedUploads.clear()
     signedPreviews.clear()
+    resumableUploads.clear()
     activeSessions.clear()
     refreshSessions.clear()
     return send(204)
@@ -152,8 +154,92 @@ async function handle(request, response) {
     return send(200, { helper, day, contact, position, invoice })
   }
 
+  if (pathname === '/fixture/phase3' && request.method === 'POST') {
+    const { mode, token, seed, restore, revoke, asset, sha } = await body()
+    if (revoke) await db.query("update public.archive_clients set revoked_at = now() where project_id = $1", [projectId])
+    if (restore) {
+      await projectQuery(true, (tx) => tx.query('select public.confirm_archive_copy($1,$2,$3)', [projectId, asset, sha]))
+      await db.query("update public.archive_assets set storage_state = 'archive_only' where id = $1 and state = 'confirmed'", [asset])
+    }
+    if (mode) await projectQuery(true, (tx) => tx.query('select public.save_web_mode($1,$2,false,false,true)', [projectId, mode]))
+    if (!seed) return send(204)
+
+    const day = (await db.query("insert into public.journal_days(project_id,title,day_date) values ($1,'Öffentlicher Prüfbautag','2026-04-04') returning id,version", [projectId])).rows[0]
+    const hidden = (await db.query("insert into public.journal_days(project_id,title,day_date) values ($1,'Nur eingeladene Besucher','2026-04-05') returning id,version", [projectId])).rows[0]
+    const media = randomUUID()
+    const original = Buffer.from('isolated test original', 'utf8')
+    const preview = Buffer.from('isolated test derivative', 'utf8')
+    await db.query(`insert into public.project_media(id,project_id,day_id,original_name,original_mime,original_bytes,preview_bytes,status,caption,is_published)
+      values ($1,$2,$3,'Pruefvideo.mov','video/quicktime',$4,$5,'ready','Testfilm',true)`, [media,projectId,day.id,original.length,preview.length])
+    await projectQuery(true, async (tx) => {
+      for (const draft of [day, hidden]) {
+        await tx.query('select public.change_journal_publication($1,$2,$3,true)', [projectId,draft.id,draft.version])
+      }
+      await tx.query('select public.share_web_content($1,$2,$3,true,true)', [projectId,'day',day.id])
+      await tx.query('select public.share_web_content($1,$2,$3,true,true)', [projectId,'photo',media])
+    })
+    await db.query("insert into public.archive_clients(project_id,name,secret_hash) values ($1,'Mock-Mac',sha256(convert_to($2,'UTF8')))", [projectId, token])
+    await db.query("update public.project_public_settings set is_published = true where project_id = $1", [projectId])
+    if (mode) await projectQuery(true, (tx) => tx.query('select public.save_web_mode($1,$2,false,false,true)', [projectId, mode]))
+    objects.set(`house-originals/${projectId}/${media}/original`, { bytes: original, mime: 'video/quicktime' })
+    objects.set(`house-previews/${projectId}/${media}/preview.mp4`, { bytes: preview, mime: 'video/mp4' })
+    return send(200, { media, day: day.id, hidden: hidden.id, original: original.toString() })
+  }
+
   const service = request.headers.apikey === serviceKey && token === serviceKey
   const authenticated = activeSessions.has(token)
+
+  if (pathname.startsWith('/storage/v1/upload/resumable/sign')) {
+    response.setHeader('Access-Control-Allow-Origin', 'https://127.0.0.1:3101')
+    response.setHeader('Access-Control-Allow-Methods', 'POST, HEAD, PATCH, OPTIONS')
+    response.setHeader('Access-Control-Allow-Headers', 'apikey,x-signature,tus-resumable,upload-offset,upload-metadata,upload-length,content-type')
+    response.setHeader('Access-Control-Expose-Headers', 'location,upload-offset,upload-length')
+    if (request.method === 'OPTIONS') return send(204)
+    const signed = request.headers['x-signature']
+    const key = signedUploads.get(signed)
+    if (!key || request.headers.apikey !== publishableKey) return send(403)
+    response.setHeader('Tus-Resumable', '1.0.0')
+    if (request.method === 'POST') {
+      const pairs = request.headers['upload-metadata'].split(',').map((field) => {
+        const [name, value] = field.split(' ')
+        return [name, Buffer.from(value, 'base64').toString()]
+      })
+      const metadata = Object.fromEntries(pairs)
+      if (key !== metadata.bucketName + '/' + metadata.objectName) return send(403)
+      const id = randomUUID()
+      const uploadSize = Number(request.headers['upload-length'])
+      if (!Number.isSafeInteger(uploadSize) || uploadSize < 1 || uploadSize > 48 * 1024 * 1024) return send(400)
+      resumableUploads.set(id, { key, length: uploadSize, received: Buffer.alloc(0), mime: metadata.contentType, probes: 0 })
+      response.setHeader('Location', `http://127.0.0.1:3102/storage/v1/upload/resumable/sign/${id}`)
+      return send(201)
+    }
+    const job = resumableUploads.get(pathname.split('/').at(-1))
+    if (!job || job.key !== key) return send(404)
+    if (request.method === 'HEAD') {
+      job.probes++
+      response.setHeader('Upload-Offset', String(job.received.length))
+      response.setHeader('Upload-Length', String(job.length))
+      return send(200)
+    }
+    if (request.method === 'PATCH') {
+      if (job.received.length !== Number(request.headers['upload-offset'])) return send(409)
+      const first = job.received.length === 0
+      job.received = Buffer.concat([job.received, await bytes()])
+      if (job.received.length > job.length) return send(413)
+      if (job.received.length === job.length) {
+        if (objects.has(key)) return send(409)
+        objects.set(key, { bytes: job.received, mime: job.mime })
+      }
+      // The first acknowledgement is lost. A correctly resumed upload probes the server offset.
+      if (first && job.received.length < job.length) return send(503)
+      response.setHeader('Upload-Offset', String(job.received.length))
+      return send(204)
+    }
+    return send(405)
+  }
+  if (pathname === '/fixture/tus-result') {
+    return send(200, Array.from(resumableUploads.values(), ({ length, received, probes }) => ({ length, received: received.length, probes })))
+  }
 
   if (pathname.startsWith('/storage/v1/object/')) {
     const path = pathname.slice('/storage/v1/object/'.length)
@@ -163,11 +249,11 @@ async function handle(request, response) {
     response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS')
     response.setHeader('Access-Control-Allow-Headers', 'content-type,x-upsert,apikey')
     if (method === 'OPTIONS') return send(204)
-    if (method === 'POST' && path.startsWith('upload/sign/') && service) {
+    if (method === 'POST' && path.startsWith('upload/sign/') && (service || authenticated)) {
       const key = path.slice('upload/sign/'.length)
       const signed = randomUUID()
       signedUploads.set(signed, key)
-      return send(200, { url: '/object/' + path + '?token=' + signed })
+      return send(200, { url: '/object/' + path + '?token=' + signed, token: signed })
     }
     if (method === 'PUT' && path.startsWith('upload/sign/')) {
       const key = path.slice('upload/sign/'.length)
@@ -175,7 +261,7 @@ async function handle(request, response) {
       objects.set(key, { bytes: await bytes(), mime: request.headers['content-type'] })
       return send(200, { Key: key })
     }
-    if (method === 'GET' && path.startsWith('info/') && service) {
+    if (method === 'GET' && path.startsWith('info/') && (service || authenticated)) {
       const key = path.slice('info/'.length)
       return objects.has(key) ? send(200, { name: key }) : send(404, { code: 'NoSuchKey', message: 'Missing' })
     }
@@ -186,13 +272,13 @@ async function handle(request, response) {
       signedPreviews.set(signed, key)
       return send(200, { signedURL: '/object/' + path + '?token=' + signed })
     }
-    if (method === 'POST' && path.startsWith('house-guest-previews/') && service) {
+    if (method === 'POST' && ((path.startsWith('house-guest-previews/') && service) || (path.startsWith('house-previews/') && authenticated))) {
       objects.set(path, { bytes: await bytes(), mime: request.headers['content-type'] })
       return send(200, { Key: path })
     }
-    if (method === 'GET' && (service || path.startsWith('sign/'))) {
+    if (method === 'GET' && (service || authenticated || path.startsWith('sign/'))) {
       const key = path.startsWith('sign/') ? path.slice('sign/'.length) : path
-      if (!service && signedPreviews.get(signedToken) !== key) return send(403, { message: 'Missing authorization' })
+      if (!service && !authenticated && signedPreviews.get(signedToken) !== key) return send(403, { message: 'Missing authorization' })
       const object = objects.get(key)
       if (!object) return send(404, { message: 'Missing' })
       const range = /^bytes=(\d+)-(\d+)$/.exec(request.headers.range ?? '')
@@ -232,7 +318,18 @@ async function handle(request, response) {
 
   if (request.method === 'POST') {
     const rpc = {
+      '/rest/v1/rpc/archive_claim': ['select * from public.archive_claim($1)', ['p_secret'], false],
+      '/rest/v1/rpc/archive_prepare': [
+        'select public.archive_prepare($1,$2,$3,$4,$5) as result', ['p_secret', 'p_id', 'p_lease', 'p_sha', 'p_path'], true,
+      ],
+      '/rest/v1/rpc/archive_result': [
+        'select public.archive_result($1,$2,$3,$4,$5,$6) as result', ['p_secret', 'p_id', 'p_lease', 'p_sha', 'p_cloud', 'p_error'], true,
+      ],
+      '/rest/v1/rpc/confirm_archive_copy': [
+        'select public.confirm_archive_copy($1,$2,$3) as result', ['p_project', 'p_id', 'p_sha'], true,
+      ],
       '/rest/v1/rpc/web_access': ['select * from public.web_access($1)', ['p_slug'], false],
+      '/rest/v1/rpc/read_guest_annotations': ['select * from public.read_guest_annotations($1,$2)', ['p_secret', 'p_ids'], false],
       '/rest/v1/rpc/read_web_dashboard': ['select * from public.read_web_dashboard($1)', ['p_slug'], false],
       '/rest/v1/rpc/read_web_days': [
         'select * from public.read_web_days($1,$2,$3,$4,$5,$6,$7,$8)',
@@ -341,6 +438,16 @@ async function handle(request, response) {
   const sendRows = (rows) => send(200, request.headers.accept === 'application/vnd.pgrst.object+json' ? rows[0] : rows)
   const project = equals('project_id')
   const id = equals('id')
+  if (pathname === '/rest/v1/project_documents' && request.method !== 'GET') {
+    const input = await body()
+    const { rows } = await projectQuery(authenticated, (tx) => request.method === 'POST'
+      ? tx.query(`insert into public.project_documents(id,project_id,contact_id,position_id,entry_id,meeting_id,original_name,mime,bytes)
+          values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id`,
+        [input.id, input.project_id, input.contact_id, input.position_id, input.entry_id, input.meeting_id, input.original_name, input.mime, input.bytes])
+      : tx.query('update public.project_documents set state = $1 where project_id = $2 and id = $3 returning id', [input.state, project, id]))
+    return sendRows(rows)
+  }
+
   if (pathname === '/rest/v1/meetings' && request.method !== 'GET') {
     const input = await body()
     const { rows } = await projectQuery(authenticated, (tx) => request.method === 'POST'
@@ -392,6 +499,7 @@ async function handle(request, response) {
     '/rest/v1/meetings': 'meetings',
     '/rest/v1/meeting_contacts': 'meeting_contacts',
     '/rest/v1/project_tasks': 'project_tasks',
+    '/rest/v1/task_dependencies': 'task_dependencies',
     '/rest/v1/defects': 'defects',
     '/rest/v1/defect_history': 'defect_history',
     '/rest/v1/defect_photos': 'defect_photos',
@@ -448,6 +556,17 @@ async function handle(request, response) {
   }
 
   if (pathname === '/rest/v1/project_media') {
+    if (request.method === 'POST' || request.method === 'PATCH') {
+      const input = await body()
+      const { rows } = await projectQuery(authenticated, (tx) => request.method === 'POST'
+        ? tx.query(`insert into public.project_media(id,project_id,day_id,original_name,original_mime,original_bytes,resumable)
+          values ($1,$2,$3,$4,$5,$6,$7) returning id`,
+          [input.id, input.project_id, input.day_id, input.original_name, input.original_mime, input.original_bytes, input.resumable])
+        : tx.query('update public.project_media set status = $1, preview_bytes = $2, captured_on = $3 where project_id = $4 and id = $5 returning status',
+          [input.status, input.preview_bytes, input.captured_on, project, id]))
+      return sendRows(rows)
+    }
+
     const { rows } = await projectQuery(authenticated, (tx) => tx.query(
       'select * from public.project_media where project_id = $1 and ($2::uuid is null or day_id = $2)',
       [project, equals('day_id')],

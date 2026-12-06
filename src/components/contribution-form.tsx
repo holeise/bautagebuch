@@ -5,7 +5,7 @@ import { finishGuestUpload, reserveGuestUpload } from '@/app/actions/guest-media
 import { uploadDirect } from '@/lib/direct-upload'
 import { formatDate } from '@/lib/format'
 import {
-  acceptedGuestMedia, guestBatchLimit, guestFileCount, guestTypes, mediaSizeLimit, type GuestMime,
+  acceptedGuestMedia, guestBatchLimit, guestFileCount, guestPrivateTypes, guestTypes, isPrivateGuestAttachment, mediaSizeLimit, type GuestMime,
 } from '@/lib/guest-media-fields'
 import type { JournalCard } from '@/lib/journal-fields'
 import type { FormState } from '@/lib/form-state'
@@ -14,6 +14,7 @@ type Selection = { id: string; file: File; mime: GuestMime; status: string; prog
 const fallbackTypes: Record<string, GuestMime> = {
   heic: 'image/heic', heif: 'image/heif', mp4: 'video/mp4', mov: 'video/quicktime',
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+  pdf: 'application/pdf', m4a: 'audio/mp4', webm: 'audio/webm', ogg: 'audio/ogg', mp3: 'audio/mpeg',
 }
 
 function SelectedFilePreview({ selection }: { selection: Selection }) {
@@ -26,6 +27,8 @@ function SelectedFilePreview({ selection }: { selection: Selection }) {
   const [unavailable, setUnavailable] = useState(false)
   if (unavailable) return <p>Dieses Format kann auf diesem Gerät nicht lokal angezeigt werden.</p>
   if (!url) return null
+  if (selection.mime === 'application/pdf') return <p>PDF für die private Prüfung</p>
+  if (selection.mime.startsWith('audio/')) return <audio controls src={url} preload="none" aria-label={selection.file.name} />
   return selection.mime.startsWith('video/')
     ? <video src={url} controls preload="metadata" playsInline className="max-h-52 max-w-full" onError={() => setUnavailable(true)} />
     // eslint-disable-next-line @next/next/no-img-element -- Local object URL for the selected file.
@@ -68,15 +71,17 @@ export function ContributionForm({ days, selected, batch, action }: {
               return { error: 'Versuche es erneut. Bereits geprüfte Dateien werden übernommen.' }
             }
           }
-          update(asset.id, { status: 'Der Server prüft die Datei und erstellt die Vorschau …' })
-          const result = prepared.state ? { state: prepared.state } : await finishGuestUpload(batch, asset.id)
+          update(asset.id, { status: isPrivateGuestAttachment(asset.mime) ? 'Der Server prüft die private Datei …'
+            : 'Der Server prüft die Datei und erstellt die Vorschau …' })
+          const result = prepared.state ? { state: prepared.state, error: undefined } : await finishGuestUpload(batch, asset.id)
           if (result.error || !result.state) {
             update(asset.id, { status: result.error ?? 'Die Prüfung konnte nicht abgeschlossen werden.', failed: true })
             return { error: 'Eine Datei konnte nicht geprüft werden. Versuche es erneut oder entferne sie aus der Auswahl.' }
           }
           update(asset.id, { ready: true, progress: 100, status: result.state === 'ready'
             ? 'Geprüft und bereit zur Einreichung.'
-            : 'HEIC-Original wird privat eingereicht. Für eine sichtbare Vorschau kannst du eine JPEG-Kopie hinzufügen.' })
+            : isPrivateGuestAttachment(asset.mime) ? 'Geprüft und zur privaten Einreichung bereit.'
+              : 'HEIC-Original wird privat eingereicht. Für eine sichtbare Vorschau kannst du eine JPEG-Kopie hinzufügen.' })
         } catch {
           update(asset.id, { status: 'Die Verbindung wurde unterbrochen.', failed: true })
           return { error: 'Der Beitrag wurde noch nicht gesendet. Versuche es erneut.' }
@@ -144,7 +149,12 @@ export function ContributionForm({ days, selected, batch, action }: {
           choose(event.target.files); event.target.value = ''
         }} /></label>
       </div>
-      <p className="text-sm text-muted">Bis zu zehn Dateien und 120 MiB pro Beitrag. Fotos bis 12 MiB, MP4/MOV bis 40 MiB. Bei längeren Videos zeigt die Web-Vorschau die erste Minute. Das Original bleibt privat erhalten.</p>
+      <label className="field">Private PDF- oder Audiodateien auswählen
+        <input type="file" accept={guestPrivateTypes.join(',') + ',.pdf,.m4a,.mp3,.ogg,.webm'} multiple onChange={(event) => {
+          choose(event.target.files); event.target.value = ''
+        }} />
+      </label>
+      <p className="text-sm text-muted">Bis zu zehn Dateien und 120 MiB pro Beitrag. Fotos, PDF und Audio bis 12 MiB, MP4/MOV bis 40 MiB. Bei längeren Videos zeigt die Web-Vorschau die erste Minute. Das Original bleibt privat erhalten.</p>
       {selectionError && <p className="notice notice-error break-words" role="alert">{selectionError}</p>}
       {selection.length > 0 && <ul className="section-stack">
         {selection.map((item) => <li key={item.id} className="panel section-stack p-3 break-words">
@@ -156,7 +166,7 @@ export function ContributionForm({ days, selected, batch, action }: {
             onClick={() => setSelection((items) => items.filter((asset) => asset.id !== item.id))}>Datei entfernen</button>
         </li>)}
       </ul>}
-      <p className="text-sm text-muted">Text, Fotos und Videos können nach Prüfung mit dem Bautag geteilt werden. Der Name bleibt in der Verwaltung. Bitte teile personenbezogene Inhalte nur mit Einwilligung.</p>
+      <p className="text-sm text-muted">Text, Fotos und Videos können nach Prüfung mit dem Bautag geteilt werden. PDF-Dateien, Audio und der Name bleiben in der Verwaltung. Bitte teile personenbezogene Inhalte nur mit Einwilligung.</p>
       <button className="button button-secondary" type="button" disabled={!message.trim() && selection.length === 0} onClick={() => setPreview(!preview)}>
         {preview ? 'Vorschau schließen' : 'Vorschau ansehen'}
       </button>

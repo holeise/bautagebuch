@@ -798,6 +798,84 @@ test('Projektvideos brauchen eine separate Vorschau und lassen sich nur als Vide
   })
 })
 
+test('Abgelaufene Uploads bleiben privat und Projektaufgaben können mehrere zyklusfreie Vorgänger haben', async () => {
+  for (const migration of ['20261206002100_expired_uploads.sql', '20261206002200_schedule_dependencies.sql']) {
+    await db.exec(await readFile(new URL('../supabase/migrations/' + migration, import.meta.url), 'utf8'))
+  }
+  const stale = (await values("insert into public.project_media(project_id,original_name,original_mime,original_bytes,created_at) values ($1,'Abbruch.jpg','image/jpeg',30,now() - interval '5 hours') returning id",[project]))[0].id
+  await asRole('authenticated', admin, async () => {
+    await assert.rejects(db.query("update public.project_media set status = 'ready',preview_bytes = 24 where id = $1", [stale]), { code: '23514' })
+    await denied('select * from public.expired_admin_uploads($1)', [project])
+    const task = "insert into public.project_tasks(project_id,title,start_date,end_date) values ($1,$2,'2026-03-10','2026-03-15') returning id"
+    const [main] = await values(task, [project,'Ende'])
+    const [first] = await values(task, [project,'Erster Vorgänger'])
+    const [second] = await values(task, [project,'Zweiter Vorgänger'])
+    const edge = 'insert into public.task_dependencies(project_id,task_id,predecessor_id) values ($1,$2,$3)'
+    await db.query(edge, [project,main.id,first.id])
+    await db.query(edge, [project,main.id,second.id])
+    await assert.rejects(db.query(edge, [project,second.id,main.id]), { code: '23514' })
+    await assert.rejects(db.query('update public.project_tasks set predecessor_id = $1 where id = $2', [main.id,first.id]), { code: '23514' })
+    assert.deepEqual(await values('select count(*)::integer as count from public.task_dependencies where task_id = $1', [main.id]), [{ count: 2 }])
+  })
+  await asRole('service_role', null, async () => {
+    assert.deepEqual(await values("select id from public.expired_admin_uploads($1) where kind = 'photo'", [otherProject]), [])
+    assert.deepEqual(await values("select id from public.expired_admin_uploads($1) where kind = 'photo'", [project]), [{ id: stale }])
+    assert.deepEqual(await values("select public.finish_expired_admin_upload($1,'photo',$2,null) as ok", [project,stale]), [{ ok: true }])
+  })
+  await asRole('anon', null, async () => {
+    await denied('select * from public.task_dependencies')
+  })
+})
+
+test('Gastmarkierungen bleiben bis zur Freigabe und bei fehlender Besucherberechtigung geschützt', async () => {
+  await db.exec(await readFile(new URL('../supabase/migrations/20261206002300_guest_annotations.sql', import.meta.url), 'utf8'))
+  const media = '30000000-0000-4000-8000-000000000075'
+  const contribution = '30000000-0000-4000-8000-000000000076'
+  const [day] = await values("select id from public.journal_days where title = 'Neuer Bautag'")
+  const annotation = [{ kind: 'text', ink: 'espresso', points: [{ x: 100, y: 200 }], text: 'Prüfmarkierung' }]
+  await db.query("insert into public.visitor_contributions(id,project_id,day_id,contribution_date,message) values ($1,$2,$3,'2026-03-10','Testbeitrag')", [contribution,project,day.id])
+  await db.query(`insert into public.guest_media(id,project_id,contribution_id,batch_id,owner_hash,original_name,original_mime,original_bytes,state,preview_mime,preview_bytes)
+    values ($1,$2,$3,$3,sha256(convert_to('test','UTF8')),'Test.jpg','image/jpeg',30,'ready','image/webp',20)`, [media,project,contribution])
+  const write = 'select public.save_guest_annotations($1,$2,$3,$4) as ok'
+  const read = 'select annotations from public.read_guest_annotations($1,array[$2::uuid])'
+  await asRole('authenticated', otherAdmin, async () => {
+    assert.deepEqual(await values(write, [project,media,JSON.stringify(annotation),true]), [{ ok: false }])
+  })
+  await asRole('authenticated', admin, async () => {
+    assert.deepEqual(await values(write, [project,media,JSON.stringify(annotation),false]), [{ ok: false }])
+    assert.deepEqual(await values(write, [project,media,JSON.stringify(annotation),true]), [{ ok: true }])
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values(read, ['p'.repeat(43),media]), [])
+  })
+  await asRole('authenticated', admin, async () => {
+    await db.query("update public.visitor_contributions set status = 'approved' where id = $1", [contribution])
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values(read, ['p'.repeat(43),media]), [{ annotations: annotation }])
+    assert.deepEqual(await values(read, ['o'.repeat(43),media]), [])
+  })
+})
+
+test('Geprüfte und freigegebene Gast-PDFs werden privat archiviert', async () => {
+  await db.exec(await readFile(new URL('../supabase/migrations/20261206002400_guest_attachments.sql', import.meta.url), 'utf8'))
+  const media = '30000000-0000-4000-8000-000000000077'
+  const contribution = '30000000-0000-4000-8000-000000000078'
+  const [day] = await values("select id from public.journal_days where title = 'Neuer Bautag'")
+  await db.query("insert into public.visitor_contributions(id,project_id,day_id,contribution_date,message) values ($1,$2,$3,'2026-03-10','Testbeitrag')", [contribution,project,day.id])
+  await db.query(`insert into public.guest_media(id,project_id,contribution_id,batch_id,owner_hash,original_name,original_mime,original_bytes,state)
+    values ($1,$2,$3,$3,sha256(convert_to('test','UTF8')),'Test.pdf','application/pdf',30,'original_only')`, [media,project,contribution])
+  await asRole('authenticated', admin, async () => {
+    assert.deepEqual(await values('select source_id from public.archive_assets where source_id = $1', [media]), [])
+    await db.query("update public.visitor_contributions set status = 'approved' where id = $1", [contribution])
+    assert.deepEqual(await values('select source_id from public.archive_assets where source_id = $1', [media]), [{ source_id: media }])
+    assert.deepEqual(await values('select id from public.approved_guest_media where id = $1', [media]), [])
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values('select id from public.read_visitor_guest_media($1,$2,$3)', ['p'.repeat(43),day.id,media]), [])
+  })
+})
+
 test('Rollenänderungen sind idempotent und eine Einladung ersetzt keinen bestätigten letzten Admin', async () => {
   await asRole('authenticated', admin, async () => {
     const add = async (email) => (await values('select public.add_project_admin($1, $2) as result', [project, email]))[0].result
@@ -823,4 +901,3 @@ test('Rollenänderungen sind idempotent und eine Einladung ersetzt keinen bestä
     ])
   })
 })
-

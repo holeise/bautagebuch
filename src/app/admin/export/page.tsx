@@ -22,6 +22,7 @@ export default async function Exports() {
           <input type="number" name="teil" required min={1} max={99999} step={1} defaultValue={1} />
         </label>
         <button type="submit" className="button button-secondary">Medienteil herunterladen</button>
+        <button type="submit" name="online" value="1" className="button button-secondary">Nur online verfügbare Dateien dieses Teils herunterladen</button>
       </form>
     </section>
     <section className="form-panel section-stack">

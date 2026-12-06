@@ -6,13 +6,14 @@ import { revalidatePath } from 'next/cache'
 import { supabaseConfig } from '@/lib/supabase/config'
 import { isUuid } from '@/lib/journal'
 import { makeVideoPreview, UnsupportedVideo, VideoTooLong } from '@/lib/video-processing'
+import { uploadChunkBytes } from '@/lib/resumable-upload'
 import { makePhotoPreview } from '@/lib/media-processing'
 import { adminVideoLimit, isProjectVideo, originalsBucket, photoLimit, photoTypes, previewsBucket, projectPreviewFile, type PhotoType, type ProjectMediaType } from '@/lib/media-fields'
 import { requireProjectAdmin } from '@/lib/project'
 import { parseAnnotations } from '@/lib/photo-annotations'
 import type { FormState } from '@/lib/form-state'
 
-export async function startPhoto(id: string, name: string, mime: string, size: number, dayId: string | null, checksum?: string) {
+export async function startPhoto(id: string, name: string, mime: string, size: number, dayId: string | null, checksum?: string, fallback = false) {
   const { client, projectId } = await requireProjectAdmin()
   if (!isUuid(id) || typeof name !== 'string' || name.trim().length === 0 || name.length > 200 ||
     (!photoTypes.includes(mime as PhotoType) && !isProjectVideo(mime)) || !Number.isInteger(size) || size < 1 || size > (isProjectVideo(mime) ? adminVideoLimit : photoLimit) ||
@@ -34,16 +35,26 @@ export async function startPhoto(id: string, name: string, mime: string, size: n
   }
   if (!existing) {
     const { error } = await client.from('project_media').insert({
-      id, project_id: projectId, day_id: dayId, original_name: name.trim(), original_mime: mime as ProjectMediaType, original_bytes: size,
+      id, project_id: projectId, day_id: dayId, original_name: name.trim(), original_mime: mime as ProjectMediaType, original_bytes: size, resumable: size > uploadChunkBytes,
     })
     if (error) return { error: error.message.startsWith('archive_')
       ? 'Das Datei- oder Projektlimit ist erreicht. Prüfe die Einstellungen unter iCloud & Speicher.'
       : 'Der Upload konnte nicht vorbereitet werden. Prüfe den ausgewählten Bautag.' }
   }
-  const { data, error } = await client.storage.from(originalsBucket)
-    .createSignedUploadUrl(`${projectId}/${id}/original`, { upsert: false })
+  const object = `${projectId}/${id}/original`
+  const storage = client.storage.from(originalsBucket)
+  if ((await storage.exists(object)).data) return { retryProcessing: true }
+  const { data, error } = await storage.createSignedUploadUrl(object, { upsert: false })
   if (error || !data) return { retryProcessing: true }
-  return { url: data.signedUrl, apiKey: supabaseConfig()?.key }
+  const config = supabaseConfig()
+  if (!fallback && size > uploadChunkBytes && config && data.token) {
+    const endpoint = new URL('/storage/v1/upload/resumable/sign', config.url)
+    if (/^[a-z0-9]+\.supabase\.co$/.test(endpoint.hostname)) {
+      endpoint.hostname = endpoint.hostname.replace('.supabase.co', '.storage.supabase.co')
+    }
+    return { resumable: { endpoint: endpoint.href, signature: data.token, object, bucket: originalsBucket, apiKey: config.key } }
+  }
+  return { url: data.signedUrl, apiKey: config?.key }
 }
 
 export async function finishPhoto(id: string) {
@@ -131,6 +142,20 @@ export async function savePhotoAnnotations(id: string, value: unknown, confirmed
   if (error || !data) return { error: 'Die Markierungen konnten nicht gespeichert werden.' }
   revalidatePath('/admin/medien')
   revalidatePath('/admin/maengel', 'layout')
+  revalidatePath('/galerie')
+  return { success: 'Markierungen gespeichert.' }
+}
+
+export async function saveGuestAnnotations(id: string, value: unknown, confirmed: boolean): Promise<FormState> {
+  const { client, projectId } = await requireProjectAdmin()
+  const marks = parseAnnotations(value)
+  if (!isUuid(id) || !marks || confirmed !== true) return { error: 'Prüfe und bestätige die Bildmarkierungen.' }
+  const { data, error } = await client.rpc('save_guest_annotations', {
+    p_project: projectId, p_asset: id, p_annotations: marks, p_confirm: confirmed,
+  })
+  if (!data || error) return { error: 'Das Gastfoto konnte nicht markiert werden.' }
+  revalidatePath('/admin/medieneingang')
+  revalidatePath('/bautagebuch', 'layout')
   revalidatePath('/galerie')
   return { success: 'Markierungen gespeichert.' }
 }

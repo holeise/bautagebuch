@@ -21,6 +21,7 @@ export type MediaRow = MediaCard & {
   project_id: string
   original_name: string
   original_mime: ProjectMediaType
+  resumable: boolean
   original_bytes: number
   preview_bytes: number | null
   status: MediaStatus

@@ -27,8 +27,13 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
 
   const contributionIds = rows.data?.slice(0, 20).map(({ id }) => id) ?? []
   const attachments = contributionIds.length ? await client.from('guest_media')
-    .select('id, contribution_id, original_name, preview_mime').eq('project_id', projectId)
+    .select('id, contribution_id, original_name, original_mime, preview_mime, annotations').eq('project_id', projectId)
     .in('contribution_id', contributionIds).order('created_at') : null
+
+  const assetIds = attachments?.data?.map(({ id }) => id) ?? []
+  const archive = assetIds.length ? await client.from('archive_assets').select('source_id, storage_state')
+    .eq('project_id', projectId).eq('source_kind', 'guest').in('source_id', assetIds) : { data: [], error: null }
+  const locations = new Map(archive.data?.map(({ source_id, storage_state }) => [source_id, storage_state]))
 
   return <div className="page-stack">
     <div className="page-heading">
@@ -44,13 +49,15 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
       </label>
       <button type="submit" className="button button-secondary">Filter anwenden</button>
     </form>
-    {(rows.error || journal.error || pending.error || attachments?.error) && <p className="notice notice-error" role="alert">Ein Teil des Medieneingangs konnte nicht geladen werden.</p>}
+    {(rows.error || journal.error || pending.error || attachments?.error || archive.error) && <p className="notice notice-error" role="alert">Ein Teil des Medieneingangs konnte nicht geladen werden.</p>}
     {rows.data?.length === 0 && <p>Für diesen Filter sind keine Beiträge vorhanden.</p>}
     {rows.data?.slice(0, 20).map((row) => <article key={row.id} className="form-panel section-stack">
       <h2>{formatDate(row.contribution_date)} · {row.author_name || 'Ohne Namensangabe'}</h2>
       <p className="text-sm text-muted">{contributionLabels[row.status]}</p>
       {row.message && <p className="whitespace-pre-wrap break-words">{row.message}</p>}
-      <GuestMediaList media={attachments?.data?.filter((item) => item.contribution_id === row.id) ?? []} admin />
+      <GuestMediaList media={attachments?.data?.filter((item) => item.contribution_id === row.id).map((item) => ({
+        ...item, archive: archive.error ? 'unknown' as const : locations.get(item.id),
+      })) ?? []} admin />
       <details className="section-stack">
         <summary className="cursor-pointer py-2 font-semibold">Beitrag bearbeiten und prüfen</summary>
         <ActionForm action={processContribution.bind(null, row.id)} submit="Änderungen speichern">

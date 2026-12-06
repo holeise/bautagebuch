@@ -4,7 +4,8 @@ create table public.web_publication (
   project_id uuid primary key references public.projects(id) on delete cascade,
   mode text not null default 'private' check (mode in ('private','public','mixed')),
   show_home boolean not null default false,
-  show_gallery boolean not null default false
+  show_gallery boolean not null default false,
+  confirmed_dashboard jsonb
 );
 create table public.web_days (
   project_id uuid not null,
@@ -48,13 +49,22 @@ create policy web_guest_media_admin on public.web_guest_media for select to auth
 create function public.save_web_mode(p_project uuid,p_mode text,p_home boolean,p_gallery boolean,p_confirm boolean)
 returns boolean language plpgsql security definer set search_path = ''
 as $$
+declare
+  dashboard jsonb;
 begin
   if not public.is_project_admin(p_project) or p_mode not in ('private','public','mixed')
     or (p_mode <> 'private' and p_confirm is distinct from true) then return false; end if;
-  insert into public.web_publication(project_id,mode,show_home,show_gallery)
+  if p_mode = 'public' or (p_mode = 'mixed' and p_home) then
+    select jsonb_build_object('name',s.name,'description',s.description,'phase',s.phase,'progress',s.progress,
+      'milestones',coalesce((select jsonb_agg(jsonb_build_object('id',m.id,'date',m.milestone_date,'title',m.title) order by m.milestone_date,m.id)
+        from public.project_milestones m where m.project_id = s.project_id and m.is_published),'[]'::jsonb))
+      into dashboard from public.project_public_settings s where s.project_id = p_project and s.is_published;
+  end if;
+  insert into public.web_publication(project_id,mode,show_home,show_gallery,confirmed_dashboard)
     values (p_project,p_mode,p_mode = 'public' or (p_mode = 'mixed' and p_home),
-      p_mode = 'public' or (p_mode = 'mixed' and p_gallery))
-  on conflict (project_id) do update set mode = excluded.mode, show_home = excluded.show_home, show_gallery = excluded.show_gallery;
+      p_mode = 'public' or (p_mode = 'mixed' and p_gallery),dashboard)
+  on conflict (project_id) do update set mode = excluded.mode, show_home = excluded.show_home, show_gallery = excluded.show_gallery,
+    confirmed_dashboard = excluded.confirmed_dashboard;
   if p_mode = 'private' then
     delete from public.web_days where project_id = p_project;
     delete from public.web_photos where project_id = p_project;
@@ -131,6 +141,20 @@ begin
   return null;
 end;
 $$;
+create function public.withdraw_web_dashboard() returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if tg_op = 'DELETE' or new.is_published is distinct from true then
+    update public.web_publication set confirmed_dashboard = null where project_id = old.project_id;
+  end if;
+  return null;
+end;
+$$;
+create trigger withdraw_web_dashboard after update of is_published or delete on public.project_public_settings
+  for each row when (old.is_published) execute function public.withdraw_web_dashboard();
+revoke all on function public.withdraw_web_dashboard() from public, anon, authenticated;
+
 create trigger withdraw_web_day after update of published_version or delete on public.journal_publications
   for each row execute function public.withdraw_web_content();
 create trigger withdraw_web_photo after update of is_published, day_id, status on public.project_media
@@ -167,12 +191,14 @@ create function public.read_web_dashboard(p_slug text)
 returns table (name text, description text, phase text, progress smallint, milestones jsonb)
 language sql stable security definer set search_path = ''
 as $$
-  select s.name, s.description, s.phase, s.progress,
-    coalesce((select jsonb_agg(jsonb_build_object('title',m.title,'date',m.milestone_date) order by m.milestone_date,m.id)
-      from public.project_milestones m where m.project_id = p.id and m.is_published),'[]'::jsonb)
+  select w.confirmed_dashboard->>'name', w.confirmed_dashboard->>'description', w.confirmed_dashboard->>'phase',
+    (w.confirmed_dashboard->>'progress')::smallint,
+    coalesce((select jsonb_agg(e.item - 'id' order by e.position)
+      from jsonb_array_elements(w.confirmed_dashboard->'milestones') with ordinality e(item,position)
+      join public.project_milestones m on m.project_id = p.id and m.id::text = e.item->>'id' and m.is_published), '[]'::jsonb)
   from public.projects p join public.web_publication w on w.project_id = p.id
   join public.project_public_settings s on s.project_id = p.id
-  where p.slug = p_slug and w.mode <> 'private' and w.show_home and s.is_published
+  where p.slug = p_slug and w.mode <> 'private' and w.show_home and s.is_published and w.confirmed_dashboard is not null
 $$;
 
 create function public.read_web_days(p_slug text,p_before date,p_after date,p_offset integer,p_limit integer,p_query text,p_phase text,p_trade text)

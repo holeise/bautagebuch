@@ -57,7 +57,7 @@ export default async function WebPublication({ searchParams }: { searchParams: P
             <option value="mixed">Gemischt · individuell auswählen</option>
           </select>
         </label>
-        <p>Im Modus Öffentlich werden die veröffentlichte Projektbeschreibung, der Projektstand und veröffentlichte Meilensteine für alle sichtbar. Bautage und Medien brauchen in beiden offenen Betriebsarten eine separate Freigabe. Der Wechsel zu Privat löscht die öffentlichen Freigaben.</p>
+        <p>Im Modus Öffentlich werden die veröffentlichte Projektbeschreibung, der Projektstand und veröffentlichte Meilensteine aus der hier bestätigten Fassung für alle sichtbar. Speichere die Betriebsart nach Änderungen an der Übersicht erneut, wenn auch die neue Fassung öffentlich sein soll. Bautage und Medien brauchen in beiden offenen Betriebsarten eine separate Freigabe. Der Wechsel zu Privat löscht die öffentlichen Freigaben.</p>
         <label className="check-field"><Checkbox name="home" defaultChecked={mode === 'mixed' && settings.data?.show_home} />
           <span>Im gemischten Modus die Projektübersicht öffentlich anzeigen</span></label>
         <label className="check-field"><Checkbox name="gallery" defaultChecked={mode === 'mixed' && settings.data?.show_gallery} />

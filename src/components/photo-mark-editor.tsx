@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState, type PointerEvent } from 'react'
-import { savePhotoAnnotations } from '@/app/actions/media'
+import { saveGuestAnnotations, savePhotoAnnotations } from '@/app/actions/media'
 import { inkColors, maxAnnotations, maxPoints, parseAnnotations, tools, type Annotation, type Point } from '@/lib/photo-annotations'
 import { PhotoMarks } from './photo-marks'
 import type { FormState } from '@/lib/form-state'
@@ -12,7 +12,7 @@ function point(event: PointerEvent<SVGSVGElement>): Point {
   return { x: clamp((event.clientX - bounds.left) / bounds.width), y: clamp((event.clientY - bounds.top) / bounds.height) }
 }
 
-export function PhotoMarkEditor({ id, initial, shared }: { id: string; initial: Annotation[]; shared: boolean }) {
+export function PhotoMarkEditor({ id, initial, shared, guest = false }: { id: string; initial: Annotation[]; shared: boolean; guest?: boolean }) {
   const [marks, setMarks] = useState(parseAnnotations(initial) ?? [])
   const [kind, setKind] = useState<Annotation['kind']>('line')
   const [ink, setInk] = useState<Annotation['ink']>('terrakotta')
@@ -26,7 +26,7 @@ export function PhotoMarkEditor({ id, initial, shared }: { id: string; initial: 
 
   async function save() {
     setBusy(true)
-    try { setStatus(await savePhotoAnnotations(id, marks, acknowledged)) }
+    try { setStatus(await (guest ? saveGuestAnnotations : savePhotoAnnotations)(id, marks, acknowledged)) }
     catch { setStatus({ error: 'Die Markierungen konnten gerade nicht gespeichert werden.' }) }
     finally { setBusy(false); setAcknowledged(false) }
   }
@@ -50,7 +50,7 @@ export function PhotoMarkEditor({ id, initial, shared }: { id: string; initial: 
     <p className="text-sm text-muted">Zeichne mit Finger, Stift oder Maus. Bei Text tippe auf die gewünschte Stelle.</p>
     <div className="relative overflow-hidden rounded-lg">
       {/* eslint-disable-next-line @next/next/no-img-element -- Private same-origin image. */}
-      <img src={`/api/medien/${id}`} alt="Foto zum Markieren" className="block h-auto w-full" loading="lazy" />
+      <img src={`/api/${guest ? 'gastmedien' : 'medien'}/${id}`} alt="Foto zum Markieren" className="block h-auto w-full" loading="lazy" />
       <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" className="absolute inset-0 h-full w-full touch-none cursor-crosshair"
         role="img" aria-label="Zeichenfläche für Bildmarkierungen"
         onPointerDown={(event) => {
@@ -95,7 +95,7 @@ export function PhotoMarkEditor({ id, initial, shared }: { id: string; initial: 
       </li>)}
     </ul>}
     {shared && <label className="check-field"><input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} />
-      <span>Markierungen dürfen auf dem freigegebenen Foto angezeigt werden.</span>
+      <span>Markierungen dürfen mit der freigegebenen Vorschau für eingeladene Besucher angezeigt werden.</span>
     </label>}
     <button className="button" type="button" disabled={busy || (shared && !acknowledged)} onClick={save}>Markierungen speichern</button>
     {status.error && <p className="notice notice-error" role="alert">{status.error}</p>}

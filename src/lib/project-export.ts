@@ -15,15 +15,15 @@ type ProjectTable = Exclude<keyof Database['public']['Tables'],
 const portableTables: ProjectTable[] = [
   'project_public_settings', 'project_milestones', 'journal_publications', 'visitor_contributions',
   'helpers', 'helper_work', 'helper_visibility', 'contacts', 'budget_settings', 'budget_positions', 'budget_entries',
-  'meetings', 'meeting_contacts', 'project_tasks', 'defects', 'defect_history', 'defect_photos', 'day_weather', 'project_weather_settings',
+  'meetings', 'meeting_contacts', 'project_tasks', 'task_dependencies', 'defects', 'defect_history', 'defect_photos', 'day_weather', 'project_weather_settings',
 ]
 const stableOrder: Partial<Record<ProjectTable, string>> = {
   project_public_settings: 'project_id', journal_publications: 'day_id', helper_visibility: 'project_id',
-  budget_settings: 'project_id', meeting_contacts: 'contact_id', defect_photos: 'photo_id', day_weather: 'day_id', project_weather_settings: 'project_id',
+  budget_settings: 'project_id', meeting_contacts: 'contact_id', defect_photos: 'photo_id', day_weather: 'day_id', project_weather_settings: 'project_id', task_dependencies: 'predecessor_id',
 }
 const sheetNames: Partial<Record<ProjectTable, string>> = {
   helpers: 'Helfer', helper_work: 'Arbeitszeiten', contacts: 'Kontakte', budget_positions: 'Budgetpositionen',
-  budget_entries: 'Buchungen', meetings: 'Besprechungen', project_tasks: 'Bauzeitenplan', defects: 'Mängel', day_weather: 'Wetter',
+  budget_entries: 'Buchungen', meetings: 'Besprechungen', project_tasks: 'Bauzeitenplan', task_dependencies: 'Aufgabenabhängigkeiten', defects: 'Mängel', day_weather: 'Wetter',
 }
 
 export type AssetFile = {
@@ -40,7 +40,7 @@ export async function readProjectArchive({ client, projectId }: Admin) {
     collectRows((from, to) => client.from('journal_days').select('*').eq('project_id', projectId).order('day_date').order('id').range(from, to)),
     collectRows((from, to) => client.from('project_media').select('*').eq('project_id', projectId)
       .in('status', ['ready', 'original_only']).order('id').range(from, to)),
-    collectRows((from, to) => client.from('guest_media').select('id, project_id, contribution_id, original_name, original_mime, original_bytes, preview_mime, preview_bytes, state, created_at')
+    collectRows((from, to) => client.from('guest_media').select('id, project_id, contribution_id, original_name, original_mime, original_bytes, preview_mime, preview_bytes, state, created_at, annotations')
       .eq('project_id', projectId).in('state', ['ready', 'original_only']).order('id').range(from, to)),
     collectRows((from, to) => client.from('project_documents').select('*').eq('project_id', projectId)
       .eq('state', 'ready').order('id').range(from, to)),
@@ -48,8 +48,10 @@ export async function readProjectArchive({ client, projectId }: Admin) {
       .eq('project_id', projectId).order('id').range(from, to)),
     Promise.all(portableTables.map(async (table) => ({
       table,
-      rows: await collectRows((from, to) => client.from(table).select('*').eq('project_id', projectId)
-        .order(stableOrder[table] ?? 'id').range(from, to)),
+      rows: await collectRows((from, to) => {
+        const query = client.from(table).select('*').eq('project_id', projectId).order(stableOrder[table] ?? 'id')
+        return (table === 'task_dependencies' ? query.order('task_id') : query).range(from, to)
+      }),
     }))),
   ])
   if (!days || !photos || !guests || !documents || !archival || datasets.some(({ rows }) => !rows)) return null

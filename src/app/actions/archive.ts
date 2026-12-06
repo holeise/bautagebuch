@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { archiveDefaults, type ArchiveSettings } from '@/lib/archive-fields'
 import { archiveDigestPattern, hashStoredObject, originalLocation, restoreBucket, restoreLocation } from '@/lib/archive-storage'
-import { guestPreviews, pathForGuestAsset } from '@/lib/guest-media-fields'
+import { guestPreviews, isPrivateGuestAttachment, pathForGuestAsset } from '@/lib/guest-media-fields'
 import { isUuid } from '@/lib/journal'
 import { previewsBucket } from '@/lib/media-fields'
 import { requireProjectAdmin } from '@/lib/project'
@@ -99,7 +99,7 @@ export async function removeOnlineOriginal(id: string, _: FormState, fields: For
       if (row.data.status === 'ready') {
         preview = { bucket: previewsBucket, key: `${projectId}/${job.source_id}/preview.${job.original_mime.startsWith('video/') ? 'mp4' : 'webp'}` }
       }
-    } else if (job.source_kind === 'guest') {
+    } else if (job.source_kind === 'guest' && !isPrivateGuestAttachment(job.original_mime)) {
       preview = { bucket: guestPreviews, key: pathForGuestAsset(projectId, job.source_id, 'preview') }
     }
     if (preview && !(await service.storage.from(preview.bucket).exists(preview.key)).data) throw new Error('Preview unavailable')

@@ -50,3 +50,23 @@ export async function makeVideoPreview(source: Buffer, full = false) {
     await rm(directory, { recursive: true, force: true })
   }
 }
+
+export async function validatesAudioTrack(source: Buffer, mime: string) {
+  const demuxers: Record<string, string> = { 'audio/mp4': 'mov', 'audio/webm': 'matroska', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3' }
+  const format = demuxers[mime]
+  if (!ffmpeg || !format) return false
+  const directory = await mkdtemp(join(tmpdir(), 'hausbau-audio-'))
+  try {
+    const input = join(directory, 'audio')
+    await writeFile(input, source)
+    try {
+      const { stdout } = await run(ffmpeg, [
+        '-nostdin', '-hide_banner', '-loglevel', 'error', '-xerror', '-max_alloc', '33554432',
+        '-protocol_whitelist', 'file', '-threads', '1', '-f', format,
+        ...(format === 'mov' ? ['-enable_drefs', '0', '-use_absolute_path', '0'] : []),
+        '-i', input, '-map', '0:a:0', '-t', '3', '-progress', 'pipe:1', '-f', 'null', '-',
+      ], { timeout: 12_000, killSignal: 'SIGKILL', maxBuffer: 32 * 1024, env: { NODE_ENV: 'production' } })
+      return Array.from(stdout.matchAll(/^out_time_us=(\d+)$/gm), (match) => Number(match[1])).some((micros) => micros > 0)
+    } catch { return false }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+}

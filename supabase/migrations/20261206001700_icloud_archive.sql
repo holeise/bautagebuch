@@ -351,14 +351,19 @@ as $$
 $$;
 
 create function public.archive_admin_stats(p_project uuid)
-returns table (queued bigint, errors bigint, archived bigint, photos bigint, videos bigint, archive_bytes bigint)
+returns table (queued bigint, errors bigint, archived bigint, photos bigint, videos bigint, archive_bytes bigint, uploading bigint)
 language sql stable security definer set search_path = ''
 as $$
   select count(*) filter (where eligible and state in ('queued','transferring','verified')),
     count(*) filter (where eligible and state = 'error'), count(*) filter (where state = 'confirmed'),
     count(*) filter (where state = 'confirmed' and original_mime like 'image/%'),
     count(*) filter (where state = 'confirmed' and original_mime like 'video/%'),
-    coalesce(sum(original_bytes) filter (where state = 'confirmed'),0)
+    coalesce(sum(original_bytes) filter (where state = 'confirmed'),0),
+    case when public.is_project_admin(p_project) then
+      (select count(*) from public.project_media where project_id = p_project and status = 'pending') +
+      (select count(*) from public.guest_media where project_id = p_project and state = 'reserved') +
+      (select count(*) from public.project_documents where project_id = p_project and state = 'pending')
+      else 0 end
   from public.archive_assets where project_id = p_project and public.is_project_admin(p_project)
 $$;
 

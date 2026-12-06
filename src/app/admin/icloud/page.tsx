@@ -52,6 +52,7 @@ export default async function ArchiveDashboard({ searchParams }: { searchParams:
         {summary && <>
           <div className="panel p-3"><dt>Bestätigte Archivkopien</dt><dd>{summary.archived} Dateien · {mb(summary.archive_bytes)}</dd></div>
           <div className="panel p-3"><dt>Archivierte Medien</dt><dd>{summary.photos} Fotos · {summary.videos} Videos</dd></div>
+          <div className="panel p-3"><dt>Upload oder Prüfung ausstehend</dt><dd>{summary.uploading}</dd></div>
           <div className="panel p-3"><dt>Noch zu archivieren</dt><dd>{summary.queued} · {summary.errors} Fehler</dd></div>
         </>}
         {usage !== null && <>

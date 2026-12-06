@@ -8,6 +8,7 @@ import { audioTypes, documentBucket, documentLimit, documentPath, documentTypes,
 import { isUuid } from '@/lib/journal'
 import type { FormState } from '@/lib/form-state'
 import { requireProjectAdmin } from '@/lib/project'
+import { matchesAudioHeader, matchesPdf } from '@/lib/private-attachment'
 import { supabaseConfig } from '@/lib/supabase/config'
 
 function refresh(contact: string | null, position: string | null, meeting: string | null) {
@@ -69,14 +70,9 @@ export async function registerDocument(id: string): Promise<FormState> {
   const source = Buffer.from(await file.arrayBuffer())
   let valid: boolean
   if (row.mime === 'application/pdf') {
-    valid = source.subarray(0, 8).toString('ascii').match(/^%PDF-[12]\.\d$/) !== null &&
-      source.subarray(-4096).includes(Buffer.from('%%EOF'))
+    valid = matchesPdf(source)
   } else if (row.mime.startsWith('audio/')) {
-    const header = source.subarray(0, 12)
-    if (row.mime === 'audio/mp4') valid = header.toString('ascii', 4, 8) === 'ftyp'
-    else if (row.mime === 'audio/webm') valid = header.length >= 4 && header.readUInt32BE(0) === 0x1a45dfa3
-    else if (row.mime === 'audio/ogg') valid = header.toString('ascii', 0, 4) === 'OggS'
-    else valid = header.length >= 3 && (header.toString('ascii', 0, 3) === 'ID3' || (header[0] === 255 && (header[1] & 224) === 224))
+    valid = matchesAudioHeader(source, row.mime)
   } else {
     const format = row.mime === 'image/png' ? 'png' : 'jpeg'
     valid = await sharp(source, { limitInputPixels: 60_000_000 }).metadata().then((info) => info.format === format).catch(() => false)
@@ -98,6 +94,12 @@ export async function removeDocument(id: string, _: FormState, values: FormData)
   const result = await client.from('project_documents').select('contact_id, position_id, meeting_id')
     .eq('project_id', projectId).eq('id', id).maybeSingle()
   if (!result.data) return { error: 'Das Dokument wurde nicht gefunden.' }
+  if (result.data.meeting_id) {
+    const background = await client.from('meetings').select('background_id').eq('id', result.data.meeting_id)
+      .eq('project_id', projectId).maybeSingle()
+    if (background.error) return { error: 'Die Zuordnung zur Besprechung konnte nicht geprüft werden.' }
+    if (background.data?.background_id === id) return { error: 'Entferne zuerst den Hintergrund in der Besprechung und speichere die Änderung.' }
+  }
   const removed = await client.storage.from(documentBucket).remove([documentPath(projectId, id)])
   if (removed.error) return { error: 'Die Datei konnte nicht gelöscht werden. Versuche es erneut.' }
   const { data, error } = await client.from('project_documents').delete()

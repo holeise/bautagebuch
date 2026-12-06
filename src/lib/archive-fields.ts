@@ -22,7 +22,7 @@ export type ArchiveJob = Pick<ArchiveAsset, 'id' | 'project_id' | 'source_kind' 
   proposed_path: string | null;
 }
 export type ArchiveMaintenance = Pick<ArchiveAsset, 'source_kind' | 'source_id' | 'original_mime' | 'original_bytes'> & { sha256: string; operation: string; lease_ends: string }
-export type ArchiveStats = { queued: number; errors: number; archived: number; photos: number; videos: number; archive_bytes: number }
+export type ArchiveStats = { queued: number; errors: number; archived: number; photos: number; videos: number; archive_bytes: number; uploading: number }
 
 export const archiveDefaults = { storage_budget_mb: 750, photo_quality: 82, photo_limit_mb: 12, video_limit_mb: 40, retention_days: 30 }
 export const archiveStateLabels: Record<ArchiveState, string> = {

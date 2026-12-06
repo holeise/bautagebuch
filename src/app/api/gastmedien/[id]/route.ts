@@ -10,13 +10,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { id } = await params
   const missing = () => new Response(null, { status: 404, headers })
   if (!isUuid(id)) return missing()
-  const original = new URL(request.url).searchParams.get('original') === '1'
+  const query = new URL(request.url).searchParams
+  const audio = query.get('anhoeren') === '1'
+  const original = audio || query.get('original') === '1'
 
   let signedUrl: string | undefined
   let mime: GuestPreviewMime | null = null
   const admin = await getProjectAdmin()
   if (admin.status === 'admin') {
-    const { data: asset } = await admin.client.from('guest_media').select('original_name, preview_mime, state')
+    const { data: asset } = await admin.client.from('guest_media').select('original_name, original_mime, preview_mime, state')
       .eq('project_id', admin.projectId).eq('id', id).maybeSingle()
     if (asset && original && (asset.state === 'ready' || asset.state === 'original_only')) {
       const archive = await admin.client.from('archive_assets').select('storage_state')
@@ -25,8 +27,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       if (archive.data && archive.data.storage_state !== 'online') return new Response(
         'Dieses Original ist derzeit im iCloud-Archiv. Stelle es unter iCloud & Speicher wieder her.', { status: 409, headers },
       )
+      if (audio && !asset.original_mime.startsWith('audio/')) return missing()
       const file = await admin.client.storage.from(guestOriginals)
-        .createSignedUrl(pathForGuestAsset(admin.projectId, id, 'original'), 30, { download: asset.original_name })
+        .createSignedUrl(pathForGuestAsset(admin.projectId, id, 'original'), 30, audio ? undefined : { download: asset.original_name })
+      if (audio && file.data) return streamPrivateMedia(request, file.data.signedUrl, asset.original_mime)
       return file.data ? new Response(null, { status: 302, headers: { ...headers, Location: file.data.signedUrl } }) : missing()
     }
     if (!original && asset?.state === 'ready' && asset.preview_mime) {

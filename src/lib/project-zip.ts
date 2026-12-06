@@ -27,13 +27,15 @@ function groups(files: AssetFile[]) {
   return result
 }
 
-export async function makeProjectArchive(access: Admin, records: ProjectArchive, part: number | null, signal: AbortSignal) {
+export async function makeProjectArchive(access: Admin, records: ProjectArchive, part: number | null, signal: AbortSignal, onlineOnly = false) {
   const parts = groups(records.files)
   if (part !== null && (part < 0 || part > parts.length)) return null
   const includeMetadata = part === null || part === 0
   const spreadsheet = includeMetadata ? await tableXlsx(archiveWorkbook(records)) : null
-  const files = part === null ? records.files : part === 0 ? [] : parts[part - 1]
-  if (files.some((file) => file.archive && file.archive.storage !== 'online')) return 'restore_required' as const
+  const selection = part === null ? records.files : part === 0 ? [] : parts[part - 1]
+  const available = (file: AssetFile) => !file.archive || file.archive.storage === 'online'
+  if (!onlineOnly && selection.some((file) => !available(file))) return 'restore_required' as const
+  const files = onlineOnly ? selection.filter(available) : selection
   const hashByName = new Map<string, string>()
   const archive = new ZipArchive({ store: true })
   const output = new PassThrough({ highWaterMark: 65536 })
@@ -51,7 +53,7 @@ export async function makeProjectArchive(access: Admin, records: ProjectArchive,
   archive.pipe(output)
   function writeManifest() {
     const manifest = {
-      version: 2, project: records.name, generated_at: new Date().toISOString(), part: part ?? 'full',
+      version: 2, project: records.name, generated_at: new Date().toISOString(), part: part ?? 'full', online_only: onlineOnly,
       parts: parts.map((files, index) => ({ number: index + 1, bytes: files.reduce((total, file) => total + file.bytes, 0), files: files.length })),
       files: parts.flatMap((files, index) => files.map((file) => ({
         id: file.id, name: file.name, bytes: file.bytes, original: file.original, part: index + 1,
