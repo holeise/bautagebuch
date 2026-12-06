@@ -50,3 +50,9 @@ Additive Migrationen, getrennte Preview-Datenbank, bestehender Phase-1-Stand ble
 ## Entwicklungs- und Abnahmestand
 
 Der Vollumfang bleibt verbindlich. Der Stand der Umsetzung und die verbleibenden Arbeiten stehen in der [Implementierungscheckliste](CODEX_PHASE_02.md) und im [aktuellen Entwicklungsbericht](PHASE_02_FORTSETZUNG.md). Preview und Wiederherstellung verwenden isolierte Testdaten und getrennte Storage-Buckets.
+
+## Phase 3 · iCloud und öffentliche Freigaben
+
+Der private Modus bleibt Standard. Ergänzend stehen eine öffentliche und eine gemischte Betriebsart zur Verfügung. Öffentliche Inhalte benötigen eine bewusste Freigabe. Die öffentliche Übersicht kann die ausdrücklich für Besucher freigegebenen Projektdaten und Meilensteine zeigen. Bautage sind an die freigegebene Fassung gebunden. Vorschauen von Projekt- und Gastmedien brauchen jeweils eine eigene öffentliche Freigabe. Originaldateien, Archiv, Administration und Verwaltungsdaten bleiben privat. Uploads erfordern weiterhin eine Einladung.
+
+iCloud Drive ist das vorgesehene Archiv der Originaldateien. Über die Betriebssystemauswahl gelangen geeignete Fotos, Videos und private Dokumente aus iCloud in die Web-App. Administratoren verbinden einen macOS-Client zur Kopie in ihren persönlichen iCloud-Drive-Ordner. Die Anwendung bewahrt Online-Vorschauen in privaten Supabase-Buckets auf. Eine separate Cloud-Bestätigung, SHA-256 und eine Wartefrist sichern die bewusste Bereinigung. Speichergrenzen, Wiederherstellung und portable Projektarchive sind Teil dieser Phase. Der Entwicklungsauftrag mit offenen Anforderungen steht in [CODEX_PHASE_03.md](CODEX_PHASE_03.md).

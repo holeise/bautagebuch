@@ -27,3 +27,11 @@ Axe überprüft die Einstiegsrouten auf automatisiert erkennbare WCAG-A/AA-Verst
 ## Fortsetzung
 
 Der Besucherbereich führt Bildgalerien, Bautag, Gastbeiträge und Medienblöcke über die vorhandenen Warm-&-Home-Flächen zusammen. Die Verwaltung gruppiert Bautagebuch, Bauverwaltung und Projekt. Native Datei-, Foto- und Kameraauswahl, Statusmeldungen und Freigabeaktionen unterstützen die Touch-Bedienung. Zeichenflächen verwenden Pointer Events und bieten zusätzlich die individuelle Bearbeitung vorhandener Striche. Die Installation in Safari ist unter `/installieren` beschrieben. Der Service Worker zeigt bei fehlender Verbindung einen neutralen Hinweis.
+
+## Archiv und Freigabe
+
+In der Administration zeigt **iCloud & Speicher** den Unterschied zwischen lokal verifizierter Kopie, bestätigtem Cloud-Archiv und Online-Original. Gefährliche Aktionen sind vom Status getrennt, beschriftet und einzeln zu bestätigen. Konfigurierte Grenzen werden zusammen mit registrierten und reservierten Bytes gezeigt. Der Mac nutzt eine Menüleistenansicht mit Anzeige für Übertragung, letzte geprüfte Kopie und Fehler.
+
+**Online-Veröffentlichung** steht neben den Einladungslinks. Inhalte bleiben bis zur jeweiligen Freigabe privat. In der Galerie und im Bautag bleibt die Wiedergabe im Browser über native Video-Steuerelemente verfügbar. Karten laden kleine Bildvorschauen, die große Vorschau wird erst beim Öffnen abgerufen. Klarer Tastaturfokus, sichtbare Bestätigungen und Touch-Flächen folgen dem Warm-&-Home-Design.
+
+Eine Seite aus einem privaten PDF-Plan lässt sich als Bildhintergrund in der Besprechung verwenden. Das PDF bleibt als eigener Anhang erhalten. Striche liegen getrennt vom Hintergrund und können rückgängig gemacht oder einzeln geändert werden. Die Stiftoberfläche kann Fingerkontakte ignorieren. Eine Prüfung von Apple-Pencil-Eingaben und Handballenauflage auf einem realen iPad steht aus.

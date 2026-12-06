@@ -1,0 +1,48 @@
+# Isoliertes Preview mit Supabase und Vercel
+
+Diese Schritte betreffen eine Testumgebung für `phase-3-icloud`. Das produktive Supabase-Projekt und der Production Branch bleiben unberührt.
+
+## Supabase vorbereiten
+
+1. Öffne im iPad-Browser das Supabase-Dashboard und lege in einer EU-Region ein separates Projekt mit Testnamen an. Prüfe den Tarif vor der Einrichtung. Verwende Testdaten und ein separates Admin-Passwort.
+2. Öffne **Authentication → Providers**. Aktiviere E-Mail/Passwort. Deaktiviere öffentliche Registrierungen und anonyme Benutzerkonten.
+3. Öffne **SQL Editor**. Führe auf einer leeren Testinstanz die Dateien aus `supabase/migrations/` in der Reihenfolge der Dateinamen aus. Bei einer isolierten Phase-2-Testinstanz führe nur die folgenden neuen Dateien aus.
+
+   | Reihenfolge | Datei |
+   | --- | --- |
+   | 17 | `20261206001700_icloud_archive.sql` |
+   | 18 | `20261206001800_storage_reservations.sql` |
+   | 19 | `20261206001900_web_publication.sql` |
+   | 20 | `20261206002000_admin_video.sql` |
+   | 21 | `20261206002100_expired_uploads.sql` |
+   | 22 | `20261206002200_schedule_dependencies.sql` |
+   | 23 | `20261206002300_guest_annotations.sql` |
+   | 24 | `20261206002400_guest_attachments.sql` |
+
+4. Lege den Testadmin an und verwende für den Bootstrap mit seiner UUID die vorhandenen Schritte im [README](README.md#supabase-einrichten).
+5. Kontrolliere unter **Storage** alle Buckets. Originale, Vorschauen, Gastdateien, Belege und `house-restore` bleiben privat. Prüfe das tatsächliche globale Datei- und Speicherlimit des vorhandenen Tarifs. Der Projektschalter kann Tarifgrenzen von Supabase nicht anheben.
+6. Übernimm nach Einrichtung der Vorschau deren HTTPS-Ursprung unter **Authentication → URL Configuration** als **Site URL**. Erlaube exakt den Ursprung mit `/auth/confirm` als Redirect. Prüfe die bestehenden Auth-E-Mail-Vorlagen.
+
+## Vercel konfigurieren
+
+1. Öffne im Browser das vorhandene Vercel-Projekt oder ein isoliertes Testprojekt mit Zugriff auf das Repository. Wähle Next.js und Node.js 22.13 oder neuer. Der Produktionsbranch bleibt unverändert.
+2. Lege die Variablen in **Settings → Environment Variables** ausschließlich für Preview des Branches `phase-3-icloud` an. Prüfe bei jeder Supabase-Variable, dass sie zur gleichen Testinstanz gehört.
+
+   | Variable | Wertquelle |
+   | --- | --- |
+   | `NEXT_PUBLIC_SUPABASE_URL` | URL des Preview-Supabase-Projekts |
+   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable Key derselben Preview-Instanz |
+   | `SUPABASE_SERVICE_ROLE_KEY` | Serverseitiger Service-Role-Schlüssel der Preview-Instanz |
+   | `APP_ORIGIN` | Stabile HTTPS-Adresse des Preview-Branches ohne Pfad |
+   | `CRON_SECRET` | Optional für geplante Gastbereinigung. Zufälliger Wert mit mindestens 32 Zeichen. |
+   | `HAUSBAU_AI_SELF_HOSTED`, `HAUSBAU_AI_BASE_URL`, `HAUSBAU_AI_MODEL`, `HAUSBAU_AI_AUDIO_MODEL`, `HAUSBAU_AI_API_KEY`, `HAUSBAU_AI_DAILY_CALLS` | Optional. Lasse die KI für die Grundabnahme ausgeschaltet. |
+
+3. Öffne das Branch-Deployment, kontrolliere **Preview** und lade nach Änderungen an den Variablen das Preview-Deployment neu. Der normale Build lautet `npm run build`. Wo die Umgebung Turbopack am lokalen Socket hindert, steht `npm run build -- --webpack` zur Verfügung.
+4. Prüfe im ausgeloggten Safari, dass die Startseite ohne Einladung neutral ist. Melde dich mit dem Testadmin an, teste einen Upload und einen Invite-QR. Prüfe anschließend Storage und die Projektgrenzen.
+5. Vercel **Deployment Protection** kann vor der Web-App eine eigene Anmeldung verlangen. Das ist bei internen Previews sinnvoll. Bei Gast- oder Mac-Abnahme muss der Client die Vorschau erreichen können. Für eine getrennte Testumgebung kann der Projektinhaber den Vercel-Schutz passend konfigurieren. Die App prüft ihre Zugänge, Originale, öffentlichen Freigaben und Storage-Routen weiterhin selbst.
+
+## Spätere Domain und Rückfall
+
+Die Medienpfade enthalten Projekt- und Medien-UUIDs. Ein Hostwechsel erfordert keine Kopie der Buckets. Ändere nach separater Freigabe den Vercel-Alias, `APP_ORIGIN` und die Supabase-Site-/Redirect-URLs gemeinsam. Stelle auf der neuen kanonischen Adresse frische Einladungslinks und QR-Codes aus. Die Browser-Cookies gehören zur ursprünglichen Domain. Erstelle auch für den Mac einen neuen Clientzugang mit der neuen URL.
+
+Für den Vorabtest kann ein zurückliegendes Preview der Phase 2 weiterhin separat genutzt werden. Um eine migrierte Testinstanz auf ein vorheriges Schema zurückzusetzen, stelle den zugehörigen Datenbank- und Storage-Snapshot in einer neuen Testinstanz wieder her. Lasse Originale im Archiv und überprüfe die Formate, die der frühere Stand noch lesen kann. [BACKUP.md](BACKUP.md)

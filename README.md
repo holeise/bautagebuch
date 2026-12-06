@@ -6,7 +6,7 @@ Der Entwicklungsbranch für Version 2.0 enthält private Besucherzugänge, Gastm
 
 ## Lokal starten
 
-Node.js 22 oder neuer und npm werden benötigt. Ohne Supabase erscheint ein neutraler Zugangshinweis. Für Zugang zum Adminbereich ist ein bestätigtes Supabase-Konto mit Projektmitgliedschaft erforderlich.
+Node.js 22.13 oder neuer und npm werden benötigt. Ohne Supabase erscheint ein neutraler Zugangshinweis. Für Zugang zum Adminbereich ist ein bestätigtes Supabase-Konto mit Projektmitgliedschaft erforderlich.
 
 ```sh
 npm ci
@@ -104,3 +104,15 @@ Prüfe die privaten Buckets `house-originals`, `house-previews`, `house-guest-or
 Die App lässt sich über `/installieren` zum iOS-Home-Bildschirm hinzufügen. Der Service Worker hält private Inhalte aus dem Offline-Cache heraus.
 
 [Backup und Wiederherstellung](BACKUP.md) · [Optionale Wetter- und KI-Dienste](PHASE_02_FORTSETZUNG.md#optionale-dienste)
+
+## Phase 3 ausprobieren
+
+Die Weiterentwicklung liegt auf `phase-3-icloud` und bleibt standardmäßig privat. Richte eine getrennte Supabase- und Vercel-Preview-Umgebung ein. Benutze dafür die [Deployment-Anleitung](DEPLOYMENT.md) und die [Geräte-Checkliste](ACCEPTANCE_CHECKLIST.md).
+
+- [iCloud auf iPad, iPhone und Mac](ICLOUD_SETUP.md)
+- [Mac-Menüleistenclient lokal bauen und verbinden](MACOS_SYNC_SETUP.md)
+- [Archiv und Wiederherstellung](BACKUP.md)
+- [Umsetzung und verbleibende Anforderungen](CODEX_PHASE_03.md)
+- [Entwicklungsbericht Phase 3](PHASE_03_BERICHT.md)
+
+Der Production Build kann in Umgebungen mit eingeschränkten lokalen Sockets per `npm run build -- --webpack` ausgeführt werden. Das Hilfsskript für den lokalen ZIP-Zusammenbau benötigt Python 3.9 oder neuer. Seine isolierten Tests laufen mit `python3 tests/archive-assembly.test.py`.
