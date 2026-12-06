@@ -30,6 +30,16 @@ await db.exec(`
 await db.exec(await readFile(new URL('../../supabase/migrations/20261206000100_phase_1.sql', import.meta.url), 'utf8'))
 await db.exec(await readFile(new URL('../../supabase/migrations/20261206000200_private_access.sql', import.meta.url), 'utf8'))
 await db.exec(await readFile(new URL('../../supabase/migrations/20261206000300_journal.sql', import.meta.url), 'utf8'))
+await db.exec(`
+  create schema storage;
+  create table storage.buckets (
+    id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]
+  );
+  create table storage.objects (bucket_id text, name text);
+  alter table storage.objects enable row level security;
+`)
+await db.exec(await readFile(new URL('../../supabase/migrations/20261206000400_media.sql', import.meta.url), 'utf8'))
+await db.exec(await readFile(new URL('../../supabase/migrations/20261206000500_contributions.sql', import.meta.url), 'utf8'))
 await db.query('insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())', [adminId, admin.email])
 await db.query("insert into public.projects (id, slug) values ($1, 'unser-hausbau')", [projectId])
 await db.query("insert into public.project_public_settings (project_id, name) values ($1, 'Regressionstest')", [projectId])
@@ -37,7 +47,7 @@ await db.query('insert into public.project_members (project_id, user_id) values 
 
 function newSession() {
   const expiry = Math.floor(Date.now() / 1000) + 3600
-  const json = (value) => Buffer.from(JSON.stringify(value, (key, val) => key === 'day_date' && typeof val === 'string' ? val.slice(0, 10) : val)).toString('base64url')
+  const json = (value) => Buffer.from(JSON.stringify(value, (key, val) => ['day_date', 'contribution_date'].includes(key) && typeof val === 'string' ? val.slice(0, 10) : val)).toString('base64url')
   const accessToken = [
     json({ typ: 'JWT', alg: 'HS256' }),
     json({ sub: adminId, exp: expiry, session_id: randomUUID() }),
@@ -69,7 +79,7 @@ async function handle(request, response) {
   const token = request.headers.authorization?.replace(/^Bearer /, '')
   function send(status, value) {
     response.writeHead(status, { 'Content-Type': 'application/json' })
-    response.end(value === undefined ? undefined : JSON.stringify(value, (key, val) => key === 'day_date' && typeof val === 'string' ? val.slice(0, 10) : val))
+    response.end(value === undefined ? undefined : JSON.stringify(value, (key, val) => ['day_date', 'contribution_date'].includes(key) && typeof val === 'string' ? val.slice(0, 10) : val))
   }
   async function body() {
     const chunks = []
@@ -83,7 +93,7 @@ async function handle(request, response) {
       on conflict (project_id) do update set
         name = excluded.name, description = '', phase = '', progress = null, is_published = false
     `, [projectId])
-    await db.exec('delete from public.visitor_invites; delete from public.journal_days;')
+    await db.exec('delete from public.visitor_contributions; delete from public.project_media; delete from public.visitor_invites; delete from public.journal_days;')
     activeSessions.clear()
     refreshSessions.clear()
     return send(204)
@@ -139,6 +149,20 @@ async function handle(request, response) {
         'select public.change_journal_publication($1, $2, $3, $4) as result',
         ['p_project_id', 'p_day_id', 'p_version', 'p_publish'], true,
       ],
+      '/rest/v1/rpc/read_visitor_media': [
+        'select * from public.read_visitor_media($1, $2, $3, $4, $5)',
+        ['p_secret', 'p_day_id', 'p_media_id', 'p_offset', 'p_limit'], false,
+      ],
+      '/rest/v1/rpc/count_visitor_media': ['select public.count_visitor_media($1) as result', ['p_secret'], true],
+      '/rest/v1/rpc/project_media_usage': ['select public.project_media_usage($1) as result', ['p_project_id'], true],
+      '/rest/v1/rpc/submit_visitor_contribution': [
+        'select public.submit_visitor_contribution($1, $2, $3, $4, $5, $6) as result',
+        ['p_secret', 'p_id', 'p_day_id', 'p_date', 'p_name', 'p_message'], true,
+      ],
+      '/rest/v1/rpc/read_visitor_contributions': [
+        'select * from public.read_visitor_contributions($1, $2)', ['p_secret', 'p_day_id'], false,
+      ],
+      '/rest/v1/rpc/end_visitor_session': ['select public.end_visitor_session($1) as result', ['p_secret'], true],
       '/rest/v1/rpc/read_visitor_project': ['select * from public.read_visitor_project($1)', ['p_secret'], false],
     }[pathname]
     if (rpc) {
@@ -179,6 +203,37 @@ async function handle(request, response) {
   const sendRows = (rows) => send(200, request.headers.accept === 'application/vnd.pgrst.object+json' ? rows[0] : rows)
   const project = equals('project_id')
   const id = equals('id')
+  if (pathname === '/rest/v1/published_media') {
+    const { rows } = await projectQuery(authenticated, (tx) => tx.query(
+      'select * from public.published_media where project_id = $1 and ($2::uuid is null or day_id = $2)',
+      [project, equals('day_id')],
+    ))
+    if (request.method === 'HEAD') {
+      response.writeHead(200, { 'Content-Range': `*/${rows.length}` })
+      return response.end()
+    }
+    return sendRows(rows)
+  }
+
+  if (pathname === '/rest/v1/visitor_contributions') {
+    const input = request.method === 'PATCH' ? await body() : {}
+    const { rows } = await projectQuery(authenticated, (tx) => {
+      if (request.method === 'PATCH') return tx.query(`
+        update public.visitor_contributions set day_id = $1, contribution_date = $2, author_name = $3, message = $4, status = $5
+        where project_id = $6 and id = $7 returning id`,
+      [input.day_id, input.contribution_date, input.author_name, input.message, input.status, project, id])
+      return tx.query(`
+        select * from public.visitor_contributions
+        where project_id = $1 and ($2::text is null or status = $2) and ($3::uuid is null or day_id = $3)
+        order by created_at desc, id`, [project, equals('status'), equals('day_id')])
+    })
+    if (request.method === 'HEAD') {
+      response.writeHead(200, { 'Content-Range': `*/${rows.length}` })
+      return response.end()
+    }
+    return sendRows(rows)
+  }
+
   if (pathname === '/rest/v1/journal_publications') {
     const { rows } = await projectQuery(authenticated, (tx) => tx.query(`
       select * from public.journal_publications

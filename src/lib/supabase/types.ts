@@ -1,3 +1,4 @@
+import type { Contribution } from '../contribution-fields'
 import type { MediaCard, MediaRow } from '../media-fields'
 import type { JournalCard, JournalDay, JournalDraft, PublishedDay } from '../journal-fields'
 
@@ -43,6 +44,8 @@ type Table<Row, Update = never, Insert = never> = {
 export type Database = {
   public: {
     Tables: {
+      visitor_contributions: Table<Contribution,
+        Pick<Contribution, 'day_id' | 'contribution_date' | 'author_name' | 'message' | 'status'>>
       project_media: Table<MediaRow,
         Partial<Pick<MediaRow, 'day_id' | 'preview_bytes' | 'status' | 'captured_on' | 'caption' | 'position' | 'is_published' | 'is_cover'>>,
         Pick<MediaRow, 'id' | 'project_id' | 'day_id' | 'original_name' | 'original_mime' | 'original_bytes'>>
@@ -64,6 +67,12 @@ export type Database = {
       published_media: Table<MediaCard & { project_id: string; day_date: string; position: number }>
     }
     Functions: {
+      submit_visitor_contribution: {
+        Args: { p_secret: string; p_id: string; p_day_id: string | null; p_date: string | null; p_name: string; p_message: string }
+        Returns: 'saved' | 'invalid' | 'limited' | 'forbidden'
+      }
+      read_visitor_contributions: { Args: { p_secret: string; p_day_id: string }; Returns: Pick<Contribution, 'id' | 'message'>[] }
+      end_visitor_session: { Args: { p_secret: string }; Returns: undefined }
       read_visitor_media: {
         Args: { p_secret: string; p_day_id: string | null; p_media_id: string | null; p_offset: number; p_limit: number }
         Returns: MediaCard[]

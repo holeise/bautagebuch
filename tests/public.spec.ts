@@ -64,3 +64,10 @@ test('direkte Admin-URLs geben ohne Konfiguration keine privaten Inhalte aus', a
   await page.goto('/auth/confirm?type=invite')
   await expect(page.getByRole('main').getByRole('alert')).toContainText('Dieser Link ist ungültig')
 })
+
+test('ein direkter Vorschauabruf ohne Sitzung gibt keine privaten Bytes aus', async ({ request }) => {
+  const response = await request.get('/api/medien/30000000-0000-4000-8000-000000000001')
+  expect(response.status()).toBe(404)
+  expect(response.headers()['cache-control']).toContain('no-store')
+  expect(await response.body()).toHaveLength(0)
+})

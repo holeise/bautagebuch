@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { RefreshRestoredPage } from '@/components/refresh-restored-page'
 import { SiteHeader } from '@/components/site-header'
 import '@fontsource/dm-sans/400.css'
 import '@fontsource/dm-sans/500.css'
@@ -18,6 +19,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="de">
       <body>
         <a className="skip-link" href="#inhalt">Zum Inhalt springen</a>
+        <RefreshRestoredPage />
         <SiteHeader />
         <main id="inhalt" className="site-shell main-content" tabIndex={-1}>{children}</main>
         <footer className="site-shell site-footer">

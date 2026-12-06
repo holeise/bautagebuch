@@ -285,6 +285,57 @@ test('Foto-Originale bleiben privat und die Vorschau folgt der Freigabe und dem 
   })
 })
 
+test('Besucherbeiträge sind idempotent, begrenzt und werden erst nach Prüfung separat projiziert', async () => {
+  await db.exec(await readFile(new URL('../supabase/migrations/20261206000500_contributions.sql', import.meta.url), 'utf8'))
+  const uploadToken = 'm'.repeat(43)
+  const projectToken = 'n'.repeat(43)
+  const uploadSecret = 'o'.repeat(43)
+  const projectSecret = 'p'.repeat(43)
+  let day
+  let id
+  await asRole('authenticated', admin, async () => {
+    day = (await values("insert into public.journal_days (project_id, day_date, title) values ($1, '2026-03-10', 'Neuer Bautag') returning id", [project]))[0].id
+    await db.query('select public.change_journal_publication($1, $2, 1, true)', [project, day])
+    await db.query(`insert into public.visitor_invites (project_id, label, scope, token_hash) values
+      ($1, 'Uploadbeitrag', 'upload', sha256(convert_to($2, 'UTF8'))),
+      ($1, 'Projektbeitrag', 'project', sha256(convert_to($3, 'UTF8')))`, [project, uploadToken, projectToken])
+  })
+  await asRole('anon', null, async () => {
+    id = (await values('select gen_random_uuid() as id'))[0].id
+    await denied('select * from public.visitor_contributions')
+    await db.query('select public.exchange_visitor_invite($1, $2)', [uploadToken, uploadSecret])
+    await db.query('select public.exchange_visitor_invite($1, $2)', [projectToken, projectSecret])
+    const submit = (credential, selected = null, key = id) => values(
+      "select public.submit_visitor_contribution($1, $2, $3, date '2026-03-10', 'Privater Name', 'Testbeitrag') as result",
+      [credential, key, selected],
+    )
+    assert.deepEqual(await submit(uploadSecret, day), [{ result: 'forbidden' }])
+    assert.deepEqual(await submit(uploadSecret), [{ result: 'saved' }])
+    assert.deepEqual(await submit(uploadSecret), [{ result: 'saved' }])
+    assert.deepEqual(await values('select * from public.read_visitor_contributions($1, $2)', [projectSecret, day]), [])
+    for (let index = 0; index < 11; index++) {
+      const row = (await values('select gen_random_uuid() as id'))[0]
+      assert.deepEqual(await submit(uploadSecret, null, row.id), [{ result: 'saved' }])
+    }
+    const row = (await values('select gen_random_uuid() as id'))[0]
+    assert.deepEqual(await submit(uploadSecret, null, row.id), [{ result: 'limited' }])
+  })
+  await asRole('authenticated', otherAdmin, async () => {
+    assert.deepEqual(await values('select * from public.visitor_contributions'), [])
+    assert.deepEqual(await values("update public.visitor_contributions set status = 'approved' returning id"), [])
+  })
+  await asRole('authenticated', admin, async () => {
+    assert.deepEqual(await values('select status, day_id from public.visitor_contributions where id = $1', [id]), [{ status: 'pending', day_id: null }])
+    await db.query("update public.visitor_contributions set status = 'approved', day_id = $1 where id = $2", [day, id])
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values('select * from public.read_visitor_contributions($1, $2)', [uploadSecret, day]), [])
+    assert.deepEqual(await values('select * from public.read_visitor_contributions($1, $2)', [projectSecret, day]), [{ id, message: 'Testbeitrag' }])
+    await db.query('select public.end_visitor_session($1)', [projectSecret])
+    assert.deepEqual(await values('select * from public.read_visitor_contributions($1, $2)', [projectSecret, day]), [])
+  })
+})
+
 test('Rollenänderungen sind idempotent und eine Einladung ersetzt keinen bestätigten letzten Admin', async () => {
   await asRole('authenticated', admin, async () => {
     const add = async (email) => (await values('select public.add_project_admin($1, $2) as result', [project, email]))[0].result

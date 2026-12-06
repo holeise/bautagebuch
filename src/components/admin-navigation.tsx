@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
 const pages = [
+  { href: '/admin/medieneingang', label: 'Medieneingang' },
   { href: '/admin/medien', label: 'Medien' },
   { href: '/admin/bautagebuch', label: 'Bautagebuch' },
   { href: '/admin/teilen', label: 'Teilen & Einladen' },
@@ -13,7 +14,7 @@ const pages = [
 ]
 
 const planned = [
-  'Medieneingang', 'Helfer', 'Budget', 'Kontakte',
+  'Helfer', 'Budget', 'Kontakte',
   'Besprechungen', 'Mängel', 'Bauzeitenplan', 'Export',
 ]
 

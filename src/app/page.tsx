@@ -9,6 +9,8 @@ import { readMedia, countMedia } from '@/lib/media'
 import { MediaGallery } from '@/components/media-gallery'
 import { JournalCards } from '@/components/journal-content'
 import { AccessRequired } from '@/components/access-required'
+import Link from 'next/link'
+import { leaveVisitorSession } from './actions/contribution'
 import { redirect } from 'next/navigation'
 
 export const dynamic = 'force-dynamic'
@@ -38,6 +40,7 @@ export default async function Dashboard() {
           </p>
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Recheck visitor authorization. */}
           <a href="/bautagebuch" className="button">Zum Bautagebuch <ArrowRight size={17} aria-hidden /></a>
+          {access.kind === 'visitor' && <Link href="/beitragen" prefetch={false} className="button button-secondary">Fotos &amp; Erlebnisse beitragen</Link>}
         </div>
         {hero ? <figure className="hero-art overflow-hidden">
           {/* eslint-disable-next-line @next/next/no-img-element -- Enforce authorization in the image request. */}
@@ -107,6 +110,9 @@ export default async function Dashboard() {
           ) : <EmptyState icon={Flag} title="Noch keine Meilensteine veröffentlicht" />}
         </section>
       </div>
+      {access.kind === 'visitor' && <form action={leaveVisitorSession}>
+        <button className="button button-secondary" type="submit">Besuch beenden</button>
+      </form>}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ArrowRight, Settings, UsersRound } from 'lucide-react'
+import { ArrowRight, BookOpen, Inbox, Settings, UsersRound } from 'lucide-react'
 import { requireProjectAdmin } from '@/lib/project'
 
 export const metadata: Metadata = { title: 'Projektverwaltung' }
@@ -10,8 +10,11 @@ export default async function AdminOverview({ searchParams }: {
 }) {
   const { client, projectId } = await requireProjectAdmin()
   const { status } = await searchParams
-  const { data, error } = await client.from('project_public_settings')
-    .select('name, is_published').eq('project_id', projectId).maybeSingle()
+  const [{ data, error }, { count }, { data: bytes }] = await Promise.all([
+    client.from('project_public_settings').select('name, is_published').eq('project_id', projectId).maybeSingle(),
+    client.from('visitor_contributions').select('id', { head: true, count: 'exact' }).eq('project_id', projectId).eq('status', 'pending'),
+    client.rpc('project_media_usage', { p_project_id: projectId }),
+  ])
 
   return (
     <div className="page-stack">
@@ -26,6 +29,19 @@ export default async function AdminOverview({ searchParams }: {
         <p className="notice">{data.is_published ? 'Die Projektdaten sind für eingeladene Besucher sichtbar.' : 'Die Projektdaten sind noch privat.'}</p>
       )}
       <div className="grid gap-4 md:grid-cols-2">
+        <div className="form-panel section-stack">
+          <span className="tile-icon"><Inbox size={20} aria-hidden /></span>
+          <h2>Medieneingang</h2>
+          {count !== null && <p>{count === 1 ? '1 ungeprüfter Beitrag' : `${count} ungeprüfte Beiträge`}</p>}
+          <Link href="/admin/medieneingang" className="text-link">Beiträge prüfen <ArrowRight size={16} aria-hidden /></Link>
+        </div>
+        <div className="form-panel section-stack">
+          <span className="tile-icon"><BookOpen size={20} aria-hidden /></span>
+          <h2>Bautage und Medien</h2>
+          {bytes !== null && <p>{new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }).format(bytes / 1048576)} MiB für Fotos</p>}
+          <Link href="/admin/bautagebuch" className="text-link">Bautage verwalten <ArrowRight size={16} aria-hidden /></Link>
+          <Link href="/admin/medien" className="text-link">Medien verwalten <ArrowRight size={16} aria-hidden /></Link>
+        </div>
         <div className="form-panel section-stack">
           <span className="tile-icon"><Settings size={20} aria-hidden /></span>
           <h2>Einstellungen</h2>
