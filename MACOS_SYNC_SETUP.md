@@ -1,4 +1,4 @@
-# Unser Hausbau Sync auf dem MacBook
+# Casa del Holei Sync auf dem MacBook
 
 Der Quellcode liegt unter `macos/`. Die App benötigt macOS 14 oder neuer und die Xcode Command Line Tools mit Swift 5.9 oder neuer. Der lokale Build benötigt keinen bezahlten Apple-Developer-Account. Resultat ist ein lokal ad hoc signiertes App-Bundle. Kompilierung, Verhalten der Anmeldung und iCloud-Synchronisierung müssen auf dem vorgesehenen Mac geprüft werden.
 
@@ -20,7 +20,7 @@ Der Quellcode liegt unter `macos/`. Die App benötigt macOS 14 oder neuer und di
    open macos/dist
    ```
 
-4. Kopiere **Unser Hausbau Sync.app** aus Finder nach **Programme**. Öffne die kopierte App. Das Haussymbol erscheint in der Menüleiste.
+4. Kopiere **Casa del Holei Sync.app** aus Finder nach **Programme**. Beende bei einer Aktualisierung vorher die alte App. Verwende anschließend die neue App mit der bestehenden Verbindung und dem bisherigen Archivordner. Das Haussymbol erscheint in der Menüleiste.
 5. Melde dich auf der Web-App an und öffne **Admin → iCloud & Speicher → Mac-Clients**. Erstelle einen Zugang mit einem eindeutigen Namen, etwa **Büro-Mac**. Kopiere den einmal angezeigten Code.
 6. Gib in der Menüleisten-App die kanonische HTTPS-Adresse des Preview-Projekts ohne Pfad und den Code ein. Wähle **Verbinden**. Der Code wird im Schlüsselbund abgelegt.
 7. Wähle **iCloud-Drive-Ordner auswählen** und den in Finder angelegten Zielordner. Wähle **Jetzt synchronisieren**. Die Warteschlange wird auch im Hintergrund etwa alle 90 Sekunden abgefragt.

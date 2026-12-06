@@ -1,4 +1,7 @@
-# Unser Hausbau
+# Casa del Holei
+
+Für das vorhandene Projekt **Bautagebuch-2** mit Migrationen 001–025 genügt das einmalige [SQL-Upgrade](supabase/upgrade_phase_4.sql) und das aktualisierte Preview des bestehenden Branches `phase-3-icloud`. Die Schritte für iPhone und iPad stehen im [Entwicklungsbericht](PHASE_04_BERICHT.md#aktualisierung-am-ipad).
+
 
 Unser Zuhause. Unsere Geschichte.
 
@@ -38,7 +41,7 @@ Die App läuft unter `http://localhost:3000`. Kopiere für die Anbindung `.env.e
    ),
    settings as (
      insert into public.project_public_settings (project_id, name)
-     select id, 'Unser Hausbau' from new_project
+     select id, 'Casa del Holei' from new_project
    )
    insert into public.project_members (project_id, user_id)
    select id, 'ADMIN_UUID_HIER_EINSETZEN'::uuid from new_project;
@@ -107,7 +110,7 @@ Die App lässt sich über `/installieren` zum iOS-Home-Bildschirm hinzufügen. D
 
 ## Phase 3 ausprobieren
 
-Die Weiterentwicklung liegt auf `phase-3-icloud` und bleibt standardmäßig privat. Richte eine getrennte Supabase- und Vercel-Preview-Umgebung ein. Benutze dafür die [Deployment-Anleitung](DEPLOYMENT.md) und die [Geräte-Checkliste](ACCEPTANCE_CHECKLIST.md).
+Die Weiterentwicklung liegt auf `phase-3-icloud` und bleibt standardmäßig privat. Für die bestehende Vorschau des Projekts Bautagebuch-2 gilt das [einmalige Upgrade](DEPLOYMENT.md#bestehendes-preview-aktualisieren--casa-del-holei). Isolierte Entwicklungs- und Gerätetests sind in der [Deployment-Anleitung](DEPLOYMENT.md) und der [Geräte-Checkliste](ACCEPTANCE_CHECKLIST.md) beschrieben.
 
 - [iCloud auf iPad, iPhone und Mac](ICLOUD_SETUP.md)
 - [Mac-Menüleistenclient lokal bauen und verbinden](MACOS_SYNC_SETUP.md)

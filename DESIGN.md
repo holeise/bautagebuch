@@ -1,6 +1,6 @@
 # Design
 
-„Unser Hausbau“ ist die Marke. „Unser Zuhause. Unsere Geschichte.“ ist der Untertitel.
+„Casa del Holei“ ist die Marke. „Unser Zuhause. Unsere Geschichte.“ ist der Untertitel.
 
 ## Warm & Home
 
@@ -35,3 +35,5 @@ In der Administration zeigt **iCloud & Speicher** den Unterschied zwischen lokal
 **Online-Veröffentlichung** steht neben den Einladungslinks. Inhalte bleiben bis zur jeweiligen Freigabe privat. In der Galerie und im Bautag bleibt die Wiedergabe im Browser über native Video-Steuerelemente verfügbar. Karten laden kleine Bildvorschauen, die große Vorschau wird erst beim Öffnen abgerufen. Klarer Tastaturfokus, sichtbare Bestätigungen und Touch-Flächen folgen dem Warm-&-Home-Design.
 
 Eine Seite aus einem privaten PDF-Plan lässt sich als Bildhintergrund in der Besprechung verwenden. Das PDF bleibt als eigener Anhang erhalten. Striche liegen getrennt vom Hintergrund und können rückgängig gemacht oder einzeln geändert werden. Die Stiftoberfläche kann Fingerkontakte ignorieren. Eine Prüfung von Apple-Pencil-Eingaben und Handballenauflage auf einem realen iPad steht aus.
+
+Die Startseite von Casa del Holei zeigt das Titelbild und aktuelle Bautage mit großen Bildkacheln. Besucher erhalten auf Telefon und Tablet eine untere Navigation. Die mobile Admin-Navigation führt direkt zu „Neuer Bautag“. Sekundäre Verwaltungsfunktionen stehen gebündelt unter „Weitere Verwaltung“. Karten, Medienraster und vertikal angeordnete Formulare bilden die schmalste Ansicht. Fokus, untere Safe Area und ein veränderter Tastaturviewport werden bei der Darstellung berücksichtigt.

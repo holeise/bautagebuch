@@ -41,3 +41,11 @@
 - Nicht destruktive Gastfotomarkierungen, mehrere Aufgabenvorgänger und private Mängel-PDFs mit Vorher-/Nachher-Bildern und importierbare PDF-Planseiten für Besprechungen.
 - Prüfsummenmanifest, Online-Medienteile und lokaler ZIP-Zusammenbau mit iCloud-Originalen.
 - Diagnose der Phase-3-Navigation und erneute Statusprüfung lokal verifizierter Kopien über den Mac-Client.
+
+## Casa del Holei
+
+- Neuer Name für Web-App, PWA, Sync-Oberfläche und Exporte.
+- Mobile Navigation, private Startseite, Bildkacheln und gemeinsame Galerie.
+- Medien direkt im Bautagseditor, Titelbild, Reihenfolge und bewusste Freigabe.
+- Wiederverwendbarer QR-Zugang und vereinfachte Moderation neuer Besucherbeiträge.
+- Additives SQL-Upgrade 026–028 für das vorhandene Projekt.

@@ -25,3 +25,7 @@ Der Fortsetzungsstand liefert Funktionen in sämtlichen Modulen. Der [Entwicklun
 3. **Öffentliche Freigaben.** Private Standardeinstellung erhalten. Öffentliche Übersicht und ausgewählte Fassungen und Medien gezielt öffnen. Einladungen und Originale weiterhin getrennt absichern.
 4. **Bauverwaltung und Backup.** Abhängigkeiten über mehrere Vorgänger, Vorher-Nachher-Fotos in Mängel-PDFs und geprüften ZIP-Zusammenbau ergänzen.
 5. **Ausstehende Entwicklung und Abnahme.** Reale Apple-Geräte, macOS-Build, iCloud, Supabase-Storage und einen Preview-Domainwechsel prüfen. Fortsetzbare Uploads mit echtem Supabase Storage, PDF-Planhintergründe mit Safari und das Layout der Aufgabenansichten auf Geräten prüfen. Größere und längere Medien für die spätere Mac-Verarbeitung einplanen. [Phasencheckliste](CODEX_PHASE_03.md) · [Geräteabnahme](ACCEPTANCE_CHECKLIST.md)
+
+## Casa del Holei · Mobile Aktualisierung
+
+Die Aktualisierung bündelt Einstieg, Medien und Besucherbeiträge für die Baustelle im bestehenden Branch `phase-3-icloud`. Der Stand und die Abnahme sind im [Entwicklungsbericht](PHASE_04_BERICHT.md) dokumentiert.

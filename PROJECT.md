@@ -1,4 +1,4 @@
-# Unser Hausbau – Lastenheft v2.0
+# Casa del Holei – Lastenheft v2.0
 
 ## Ziel
 Privates, bildorientiertes Bautagebuch und geschützte Bauverwaltung, optimiert für iPad, iPhone und Desktop. Langfristig unabhängig exportierbare Baudokumentation. Deutsch, EUR, Europe/Berlin. Zunächst ein Bauprojekt; Datenmodell für weitere Projekte vorbereitet, keine öffentliche Selbstregistrierung.

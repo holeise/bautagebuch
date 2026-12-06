@@ -1,4 +1,4 @@
-# Sicherheit · Unser Hausbau 2.0
+# Sicherheit · Casa del Holei 2.0
 
 ## Berechtigungen
 
@@ -52,3 +52,9 @@ Die optionale KI benötigt einen ausdrücklich aktivierten, selbst betriebenen A
 - Uploadreservierungen, serverseitige MIME-Prüfung, Datentypgrenzen und die Moderation von Gastdateien bestehen unabhängig von der Vercel Deployment Protection. Die App hat eine zusätzliche Budgetgrenze pro Projekt. Containerprüfung ersetzt keine Virenprüfung.
 
 Die operative Abnahme prüft RLS, Storage-Policies, Auth-Cookies, Redirects, reale iCloud-Kopie und fehlerhafte Archive in einer separaten Testinstanz. [ACCEPTANCE_CHECKLIST.md](ACCEPTANCE_CHECKLIST.md)
+
+## Gemeinsamer Besucherlink
+
+Die Datenbank speichert den Token-Hash und einen zufälligen projektspezifischen Ableitungswert. Die Anwendung leitet den erneut anzeigbaren Token serverseitig mit HMAC-SHA-256 aus dem vorhandenen Service-Role-Schlüssel ab. Der dazugehörige RPC verwendet die bestehende Admin-Sitzung und prüft die Projektmitgliedschaft. Bei einer späteren Rotation dieses Schlüssels muss der Admin den gemeinsamen Link erneuern, damit der neue Link zum gespeicherten Hash passt.
+
+Der Browser tauscht den Token aus dem URL-Fragment gegen ein sicheres Sitzungscookie. Der Widerruf und die Erneuerung löschen alle zugehörigen Sitzungen. Pro Link gelten über die bestehenden serverseitigen Funktionen 60 neue Sitzungen und 12 Beiträge pro Stunde sowie die bestehenden Datei-, Tages-, Batch- und Speicherkontingente. Der Name ist für diesen Zugang Pflicht. Erst nach Freigabe sehen Eingeladene den Namen. Öffentlich zugängliche Projektionen enthalten keine Namen oder Beitragstexte.
