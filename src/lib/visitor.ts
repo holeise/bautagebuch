@@ -1,7 +1,7 @@
 import 'server-only'
 import { cache } from 'react'
 import { cookies } from 'next/headers'
-import { getProjectAdmin } from './project'
+import { getProjectAdmin, projectSlug } from './project'
 import { publicClient } from './supabase/server'
 import { sessionCookieOptions } from './supabase/config'
 
@@ -22,13 +22,18 @@ export const getReadingAccess = cache(async () => {
   const visitor = await getVisitor()
   if (visitor?.scope === 'project') return { kind: 'visitor', ...visitor } as const
   const admin = await getProjectAdmin()
-  return admin.status === 'admin' ? { kind: 'admin', ...admin } as const : null
+  if (admin.status === 'admin') return { kind: 'admin', ...admin } as const
+  if (visitor) return null
+  const client = publicClient()
+  const { data } = await client?.rpc('web_access', { p_slug: projectSlug }).maybeSingle() ?? { data: null }
+  return client && data ? { kind: 'public', client, visibility: data } as const : null
 })
 
 export async function readDashboard(access: NonNullable<Awaited<ReturnType<typeof getReadingAccess>>>) {
   if (access.kind === 'visitor') {
     return access.client.rpc('read_visitor_project', { p_secret: access.secret }).maybeSingle()
   }
+  if (access.kind === 'public') return access.client.rpc('read_web_dashboard', { p_slug: projectSlug }).maybeSingle()
   const { client, projectId } = access
   const settings = await client.from('project_public_settings')
     .select('name, description, phase, progress').eq('project_id', projectId).eq('is_published', true).maybeSingle()

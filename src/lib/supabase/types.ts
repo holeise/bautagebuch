@@ -1,3 +1,4 @@
+import type { WebMode, WebVisibility } from '../web-visibility'
 import type { ArchiveAsset, ArchiveClient, ArchiveError, ArchiveIndicator, ArchiveJob, ArchiveMaintenance, ArchiveSettings, ArchiveStats } from '../archive-fields'
 import type { WeatherReading, WeatherSource } from '../weather-fields'
 import type { Defect, DefectHistory, DefectPhoto } from '../defect-fields'
@@ -59,6 +60,10 @@ export type Database = {
         { latitude: number; longitude: number; provider_enabled: boolean },
         { project_id: string; latitude: number; longitude: number; provider_enabled: boolean }>
       day_weather: Table<WeatherReading & { project_id: string; day_id: string; weather_date: string; updated_at: string }>
+      web_publication: Table<WebVisibility & { project_id: string }>
+      web_days: Table<{ project_id: string; day_id: string; published_version: number }>
+      web_photos: Table<{ project_id: string; id: string; day_id: string; caption: string }>
+      web_guest_media: Table<{ project_id: string; id: string; day_id: string }>
       archive_assets: Table<ArchiveAsset>
       archive_clients: Table<ArchiveClient, { revoked_at: string }, { project_id: string; name: string; secret_hash: string }>
       archive_settings: Table<ArchiveSettings, Omit<ArchiveSettings, 'project_id'>, ArchiveSettings>
@@ -105,6 +110,17 @@ export type Database = {
       published_media: Table<MediaCard & { project_id: string; day_date: string; position: number }>
     }
     Functions: {
+      save_web_mode: { Args: { p_project: string; p_mode: WebMode; p_home: boolean; p_gallery: boolean; p_confirm: boolean }; Returns: boolean }
+      share_web_content: { Args: { p_project: string; p_kind: 'day' | 'photo' | 'guest'; p_id: string; p_share: boolean; p_confirm: boolean }; Returns: boolean }
+      web_access: { Args: { p_slug: string }; Returns: WebVisibility[] }
+      read_web_dashboard: { Args: { p_slug: string }; Returns: PublicProject[] }
+      read_web_days: { Args: { p_slug: string; p_before: string | null; p_after: string | null; p_offset: number; p_limit: number;
+        p_query: string | null; p_phase: string | null; p_trade: string | null }; Returns: JournalCard[] }
+      read_web_day: { Args: { p_slug: string; p_day: string }; Returns: PublishedDay[] }
+      read_web_media: { Args: { p_slug: string; p_day: string | null; p_kind: 'photo' | 'guest'; p_offset: number; p_limit: number };
+        Returns: (MediaCard & { preview_mime: GuestPreviewMime })[] }
+      web_counts: { Args: { p_slug: string }; Returns: { days: number; photos: number; guests: number }[] }
+      resolve_web_preview: { Args: { p_slug: string; p_id: string; p_kind: 'photo' | 'guest' }; Returns: { project_id: string; preview_mime: GuestPreviewMime }[] }
       submit_visitor_contribution: {
         Args: { p_secret: string; p_id: string; p_day_id: string | null; p_date: string | null; p_name: string; p_message: string }
         Returns: 'saved' | 'invalid' | 'limited' | 'forbidden'
@@ -141,6 +157,11 @@ export type Database = {
       complete_guest_media_cleanup: { Args: { p_operation: string; p_assets: string[] }; Returns: number }
       read_visitor_contributions: { Args: { p_secret: string; p_day_id: string }; Returns: Pick<Contribution, 'id' | 'message'>[] }
       end_visitor_session: { Args: { p_secret: string }; Returns: undefined }
+      project_storage_account: { Args: { p_project: string }; Returns: { registered: number; committed: number }[] }
+      expired_admin_uploads: { Args: { p_project: string }; Returns: { kind: 'photo' | 'document' | 'restore'; id: string; operation: string | null }[] }
+      finish_expired_admin_upload: { Args: { p_project: string; p_kind: string; p_asset: string; p_operation: string | null }; Returns: boolean }
+      archive_photo_quality: { Args: { p_project: string }; Returns: number }
+      record_archive_checksum: { Args: { p_project: string; p_kind: string; p_source: string; p_sha: string }; Returns: boolean }
       archive_claim: { Args: { p_secret: string }; Returns: ArchiveJob[] }
       archive_prepare: { Args: { p_secret: string; p_id: string; p_lease: string; p_sha: string; p_path: string }; Returns: boolean }
       archive_result: {
@@ -152,7 +173,7 @@ export type Database = {
       archive_admin_stats: { Args: { p_project: string }; Returns: ArchiveStats[] }
       archive_begin_maintenance: { Args: { p_project: string; p_id: string; p_operation: 'remove' | 'restore' }; Returns: ArchiveMaintenance[] }
       archive_finish_maintenance: { Args: { p_project: string; p_id: string; p_operation: string; p_result: 'online' | 'archive_only' }; Returns: boolean }
-      archive_get_restore: { Args: { p_project: string; p_id: string; p_operation: string }; Returns: Omit<ArchiveMaintenance, 'operation'>[] }
+      archive_get_restore: { Args: { p_project: string; p_id: string; p_operation: string }; Returns: Omit<ArchiveMaintenance, 'operation' | 'lease_ends'>[] }
       save_day_weather: {
         Args: { p_project: string; p_day: string; p_version: number; p_condition: string; p_temperature: number | null;
           p_precipitation: number | null; p_wind: number | null; p_source: WeatherSource; p_summary: string }

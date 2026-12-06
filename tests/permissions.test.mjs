@@ -684,6 +684,120 @@ test('Archivjobs werden automatisch erfasst, erfordern Prüfsumme und Cloud-Best
   })
 })
 
+test('Speicherreservierungen begrenzen Uploads projektbezogen und geben Platz nach sicherer Bereinigung frei', async () => {
+  await db.exec(await readFile(new URL('../supabase/migrations/20261206001800_storage_reservations.sql', import.meta.url), 'utf8'))
+  await asRole('authenticated', otherAdmin, async () => {
+    await db.query('insert into public.archive_settings(project_id,storage_budget_mb,photo_quality,photo_limit_mb) values ($1,240,69,2)', [otherProject])
+    assert.deepEqual(await values('select * from public.project_storage_account($1)', [project]), [])
+    let insert = "insert into public.project_media(project_id,original_name,original_mime,original_bytes) values ($1,'Test.jpg','image/jpeg',$2)"
+    await assert.rejects(db.query(insert, [otherProject,2097153]), { code: '23514', message: 'archive_file_limit' })
+    for (let index = 0; index < 4; index++) await db.query(insert, [otherProject,1024])
+    assert.deepEqual(await values('select * from public.project_storage_account($1)', [otherProject]), [{ registered: 0, committed: 251658240 }])
+    await assert.rejects(db.query(insert, [otherProject,1024]), { code: '23514', message: 'archive_storage_limit' })
+  })
+  await db.query("delete from public.project_media where project_id = $1 and status = 'pending'", [otherProject])
+  await asRole('authenticated', otherAdmin, async () => {
+    assert.deepEqual(await values('select * from public.project_storage_account($1)', [otherProject]), [{ registered: 0, committed: 0 }])
+  })
+  await asRole('service_role', null, async () => {
+    assert.deepEqual(await values('select public.archive_photo_quality($1) as quality', [otherProject]), [{ quality: 69 }])
+  })
+  await asRole('anon', null, async () => {
+    await denied('select public.archive_photo_quality($1)', [otherProject])
+    await denied('select * from public.project_storage_account($1)', [otherProject])
+  })
+})
+
+test('Öffentliche und gemischte Freigaben bleiben getrennt von Einladungen und übernehmen keine späteren Fassungen', async () => {
+  await db.exec(await readFile(new URL('../supabase/migrations/20261206001900_web_publication.sql', import.meta.url), 'utf8'))
+  const media = '30000000-0000-4000-8000-000000000099'
+  const day = (await values("select id from public.journal_days where title = 'Neuer Bautag'"))[0].id
+  const mode = 'select public.save_web_mode($1,$2,$3,$4,$5) as ok'
+  const share = 'select public.share_web_content($1,$2,$3,$4,$5) as ok'
+  const read = 'select title,blocks from public.read_web_day($1,$2)'
+  const slug = 'unser-hausbau'
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values('select * from public.web_access($1)', [slug]), [])
+    await denied('select * from public.web_days')
+    await denied('select * from public.web_live_media')
+    await denied('select public.resolve_web_preview($1,$2,$3)', [slug, media, 'photo'])
+  })
+  await asRole('authenticated', otherAdmin, async () => {
+    assert.deepEqual(await values(mode, [project,'public',true,true,true]), [{ ok: false }])
+  })
+  await asRole('authenticated', admin, async () => {
+    await db.query("insert into public.project_media(id,project_id,day_id,original_name,original_mime,original_bytes) values ($1,$2,$3,'Freigabe.jpg','image/jpeg',30)", [media,project,day])
+    await db.query("update public.project_media set status = 'ready', is_published = true, preview_bytes = 24 where id = $1", [media])
+    const [draft] = await values('update public.journal_days set blocks = $1 where id = $2 returning version',
+      [JSON.stringify([{ kind: 'image',text: 'Bildunterschrift',mediaIds: [media] }]),day])
+    await db.query('select public.change_journal_publication($1,$2,$3,true)', [project,day,draft.version])
+    assert.deepEqual(await values(mode, [project,'mixed',false,false,false]), [{ ok: false }])
+    assert.deepEqual(await values(mode, [project,'mixed',false,false,true]), [{ ok: true }])
+    assert.deepEqual(await values(share, [project,'photo',media,true,true]), [{ ok: false }])
+    assert.deepEqual(await values(share, [project,'day',day,true,false]), [{ ok: false }])
+    assert.deepEqual(await values(share, [project,'day',day,true,true]), [{ ok: true }])
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values('select * from public.web_access($1)', [slug]), [{ mode: 'mixed', show_home: false, show_gallery: false }])
+    assert.deepEqual(await values('select * from public.read_web_dashboard($1)', [slug]), [])
+    assert.deepEqual(await values(read, [slug,day]), [{ title: 'Neuer Bautag', blocks: [] }])
+    assert.deepEqual(await values(read, ['anderes-projekt',day]), [])
+    assert.deepEqual(await values('select * from public.read_web_media($1,$2,$3,0,10)', [slug,day,'photo']), [])
+    await denied('select original_name from public.project_media')
+  })
+  await asRole('authenticated', admin, async () => {
+    assert.deepEqual(await values(share, [project,'photo',media,true,true]), [{ ok: true }])
+  })
+  await asRole('service_role', null, async () => {
+    assert.deepEqual(await values('select * from public.resolve_web_preview($1,$2,$3)', [slug,media,'photo']),
+      [{ project_id: project, preview_mime: 'image/webp' }])
+  })
+  await asRole('anon', null, async () => {
+    assert.equal((await values(read, [slug,day]))[0].blocks.length, 1)
+    assert.deepEqual(await values('select id from public.read_web_media($1,$2,$3,0,10)', [slug,null,'photo']), [])
+  })
+  await asRole('authenticated', admin, async () => {
+    assert.deepEqual(await values(mode, [project,'public',false,false,true]), [{ ok: true }])
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values('select id from public.read_web_media($1,$2,$3,0,10)', [slug,null,'photo']), [{ id: media }])
+  })
+  await asRole('authenticated', admin, async () => {
+    const [draft] = await values("update public.journal_days set summary = 'Eine neue Fassung' where id = $1 returning version", [day])
+    await db.query('select public.change_journal_publication($1,$2,$3,true)', [project,day,draft.version])
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values(read, [slug,day]), [])
+  })
+  await asRole('authenticated', admin, async () => {
+    assert.deepEqual(await values(mode, [project,'private',false,false,false]), [{ ok: true }])
+    assert.deepEqual(await values('select day_id from public.web_days where project_id = $1', [project]), [])
+  })
+})
+
+test('Projektvideos brauchen eine separate Vorschau und lassen sich nur als Videoblock veröffentlichen', async () => {
+  await db.exec(await readFile(new URL('../supabase/migrations/20261206002000_admin_video.sql', import.meta.url), 'utf8'))
+  const video = '30000000-0000-4000-8000-000000000098'
+  const day = (await values("select id from public.journal_days where title = 'Neuer Bautag'"))[0].id
+  await asRole('authenticated', admin, async () => {
+    await db.query("insert into public.project_media(id,project_id,day_id,original_name,original_mime,original_bytes) values ($1,$2,$3,'Test.mov','video/quicktime',25000000)", [video,project,day])
+    await db.query("update public.project_media set status = 'ready', is_published = true, preview_bytes = 5000000 where id = $1", [video])
+    await assert.rejects(db.query("update public.project_media set is_cover = true where id = $1", [video]), { code: '23514' })
+    for (const kind of ['image','video']) {
+      const [draft] = await values('update public.journal_days set blocks = $1 where id = $2 returning version',
+        [JSON.stringify([{ kind, text: 'Projektvideo',mediaIds: [video] }]),day])
+      const publish = () => db.query('select public.change_journal_publication($1,$2,$3,true)', [project,day,draft.version])
+      if (kind === 'image') await assert.rejects(publish(), { code: '22023' })
+      else await publish()
+    }
+    assert.deepEqual(await values('select preview_mime from public.published_media where id = $1', [video]), [{ preview_mime: 'video/mp4' }])
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values('select public.resolve_visitor_preview($1,$2) as path', ['p'.repeat(43), video]), [{ path: project + '/' + video + '/preview.mp4' }])
+    assert.deepEqual(await values('select public.resolve_visitor_preview($1,$2) as path', ['o'.repeat(43), video]), [{ path: null }])
+  })
+})
+
 test('Rollenänderungen sind idempotent und eine Einladung ersetzt keinen bestätigten letzten Admin', async () => {
   await asRole('authenticated', admin, async () => {
     const add = async (email) => (await values('select public.add_project_admin($1, $2) as result', [project, email]))[0].result
@@ -709,3 +823,4 @@ test('Rollenänderungen sind idempotent und eine Einladung ersetzt keinen bestä
     ])
   })
 })
+

@@ -9,6 +9,7 @@ const groups = [
     { href: '/admin/medien', label: 'Medien' },
     { href: '/admin/medieneingang', label: 'Medieneingang' },
     { href: '/admin/teilen', label: 'Teilen & Einladen' },
+    { href: '/admin/veroeffentlichung', label: 'Online-Veröffentlichung' },
   ] },
   { title: 'Bauverwaltung', pages: [
     { href: '/admin/bauzeitenplan', label: 'Bauzeitenplan' },

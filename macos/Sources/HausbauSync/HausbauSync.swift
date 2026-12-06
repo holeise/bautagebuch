@@ -21,7 +21,8 @@ final class SyncModel: ObservableObject {
     init() {
         if let bookmark = UserDefaults.standard.data(forKey: "archive.folder") {
             var isStale = false
-            folder = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &isStale)
+            folder = (try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &isStale))
+                ?? (try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI], relativeTo: nil, bookmarkDataIsStale: &isStale))
             if isStale { folder = nil }
         }
         timer = Timer.scheduledTimer(withTimeInterval: 90, repeats: true) { [weak self] _ in
@@ -63,7 +64,8 @@ final class SyncModel: ObservableObject {
         chooser.message = "Wähle einen Ordner unter iCloud Drive. Darin entsteht der Ordner Unser Hausbau."
         guard chooser.runModal() == .OK, let chosen = chooser.url else { return }
         do {
-            let bookmark = try chosen.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
+            let bookmark = try (try? chosen.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil))
+                ?? chosen.bookmarkData(options: [.minimalBookmark], includingResourceValuesForKeys: nil, relativeTo: nil)
             UserDefaults.standard.set(bookmark, forKey: "archive.folder")
             folder = chosen
             Task { await sync() }

@@ -56,6 +56,9 @@ for (const migration of ['20261206001300_meetings_and_schedule.sql', '2026120600
 }
 await db.exec(await readFile(new URL('../../supabase/migrations/20261206001500_weather_and_assistant.sql', import.meta.url), 'utf8'))
 await db.exec(await readFile(new URL('../../supabase/migrations/20261206001600_gallery_and_storage_usage.sql', import.meta.url), 'utf8'))
+for (const migration of ['20261206001700_icloud_archive.sql', '20261206001800_storage_reservations.sql', '20261206001900_web_publication.sql', '20261206002000_admin_video.sql', '20261206002100_expired_uploads.sql']) {
+  await db.exec(await readFile(new URL('../../supabase/migrations/' + migration, import.meta.url), 'utf8'))
+}
 await db.query('insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())', [adminId, admin.email])
 await db.query("insert into public.projects (id, slug) values ($1, 'unser-hausbau')", [projectId])
 await db.query("insert into public.project_public_settings (project_id, name) values ($1, 'Regressionstest')", [projectId])
@@ -117,6 +120,7 @@ async function handle(request, response) {
       delete from public.budget_settings; delete from public.contacts; delete from public.helper_work; delete from public.helpers; delete from public.helper_visibility;`)
     await db.exec('delete from public.visitor_contributions; delete from public.project_media; delete from public.visitor_invites; delete from public.journal_days;')
     await db.query('delete from public.guest_media')
+    await db.exec('delete from public.archive_assets; delete from public.archive_clients; delete from public.archive_settings; delete from public.web_publication;')
     objects.clear()
     signedUploads.clear()
     signedPreviews.clear()
@@ -228,6 +232,20 @@ async function handle(request, response) {
 
   if (request.method === 'POST') {
     const rpc = {
+      '/rest/v1/rpc/web_access': ['select * from public.web_access($1)', ['p_slug'], false],
+      '/rest/v1/rpc/read_web_dashboard': ['select * from public.read_web_dashboard($1)', ['p_slug'], false],
+      '/rest/v1/rpc/read_web_days': [
+        'select * from public.read_web_days($1,$2,$3,$4,$5,$6,$7,$8)',
+        ['p_slug', 'p_before', 'p_after', 'p_offset', 'p_limit', 'p_query', 'p_phase', 'p_trade'], false,
+      ],
+      '/rest/v1/rpc/read_web_day': ['select * from public.read_web_day($1,$2)', ['p_slug', 'p_day'], false],
+      '/rest/v1/rpc/read_web_media': ['select * from public.read_web_media($1,$2,$3,$4,$5)', ['p_slug', 'p_day', 'p_kind', 'p_offset', 'p_limit'], false],
+      '/rest/v1/rpc/web_counts': ['select * from public.web_counts($1)', ['p_slug'], false],
+      '/rest/v1/rpc/resolve_web_preview': ['select * from public.resolve_web_preview($1,$2,$3)', ['p_slug', 'p_id', 'p_kind'], false],
+      '/rest/v1/rpc/archive_photo_quality': ['select public.archive_photo_quality($1) as result', ['p_project'], true],
+      '/rest/v1/rpc/record_archive_checksum': [
+        'select public.record_archive_checksum($1,$2,$3,$4) as result', ['p_project', 'p_kind', 'p_source', 'p_sha'], true,
+      ],
       '/rest/v1/rpc/visitor_access': ['select public.visitor_access($1) as result', ['p_secret'], true],
       '/rest/v1/rpc/exchange_visitor_invite': ['select public.exchange_visitor_invite($1, $2) as result', ['p_token', 'p_secret'], true],
       '/rest/v1/rpc/read_visitor_days': [
@@ -360,7 +378,16 @@ async function handle(request, response) {
     return sendRows(rows)
   }
 
+  if (request.method === 'GET' && pathname === '/rest/v1/archive_assets') {
+    const { rows } = await projectQuery(authenticated, (tx) => tx.query(
+      'select source_kind,source_id,copy_path,sha256,storage_state from public.archive_assets where project_id = $1 and ($2::uuid is null or source_id = $2) and ($3::text is null or source_kind = $3) and ($4::text is null or sha256 = $4)',
+      [project, equals('source_id'), equals('source_kind'), equals('sha256')],
+    ))
+    return sendRows(rows)
+  }
+
   const projectReads = {
+    '/rest/v1/archive_settings': 'archive_settings',
     '/rest/v1/guest_gallery': 'guest_gallery',
     '/rest/v1/meetings': 'meetings',
     '/rest/v1/meeting_contacts': 'meeting_contacts',

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
-import { confirmCloudCopy, removeOnlineOriginal, retryArchiveFile, revokeArchiveClient, saveArchiveSettings } from '@/app/actions/archive'
+import { cleanExpiredArchiveUploads, confirmCloudCopy, removeOnlineOriginal, retryArchiveFile, revokeArchiveClient, saveArchiveSettings } from '@/app/actions/archive'
 import { ActionForm } from '@/components/action-form'
 import { ArchivePairing, RestoreArchiveOriginal } from '@/components/archive-controls'
 import { Checkbox, TextField } from '@/components/form-fields'
@@ -27,14 +27,14 @@ export default async function ArchiveDashboard({ searchParams }: { searchParams:
   if (state) query = query.eq('state', state)
   const [settings, bytes, totals, clients, assets] = await Promise.all([
     client.from('archive_settings').select('*').eq('project_id', projectId).maybeSingle(),
-    client.rpc('project_media_usage', { p_project_id: projectId }),
+    client.rpc('project_storage_account', { p_project: projectId }).maybeSingle(),
     client.rpc('archive_admin_stats', { p_project: projectId }).maybeSingle(),
     client.from('archive_clients').select('id, name, created_at, revoked_at, seen_at, synced_at').eq('project_id', projectId).order('created_at', { ascending: false }),
     query.order('created_at', { ascending: false }).order('id').range(offset, offset + 24),
   ])
   const options = settings.data ?? archiveDefaults
   const budget = options.storage_budget_mb * 1048576
-  const usage = bytes.data
+  const usage = bytes.data?.committed ?? null
   const summary = totals.data
   const now = new Date()
   const last = clients.data?.map(({ synced_at }) => synced_at).filter((value): value is string => value !== null).sort().at(-1)
@@ -55,13 +55,15 @@ export default async function ArchiveDashboard({ searchParams }: { searchParams:
           <div className="panel p-3"><dt>Noch zu archivieren</dt><dd>{summary.queued} · {summary.errors} Fehler</dd></div>
         </>}
         {usage !== null && <>
-          <div className="panel p-3"><dt>Registrierter Supabase-Bedarf</dt><dd>{mb(usage)}</dd></div>
+          <div className="panel p-3"><dt>Registrierte Dateien</dt><dd>{mb(bytes.data!.registered)}</dd></div>
+          <div className="panel p-3"><dt>Inklusive Reservierungen</dt><dd>{mb(usage)}</dd></div>
           <div className="panel p-3"><dt>Bis zur Projektgrenze</dt><dd>{mb(Math.max(budget - usage, 0))}</dd></div>
         </>}
         <div className="panel p-3"><dt>Letzte verifizierte Kopie</dt><dd>{last ? timestamp.format(new Date(last)) : 'Noch keine Kopie bestätigt'}</dd></div>
       </dl>
       {usage !== null && usage >= budget * 0.8 && <p className="notice notice-error" role="status">Der registrierte Bedarf liegt bei mindestens 80 % des Projektlimits. Prüfe Storage und Archivwarteschlange.</p>}
       <p className="text-sm text-muted">Das Projektlimit gilt für registrierte und reservierte Objekte. Den Tarifverbrauch siehst du im Supabase-Dashboard und den verfügbaren iCloud-Speicher in den Apple-Einstellungen.</p>
+      <ActionForm action={cleanExpiredArchiveUploads} submit="Abgelaufene Admin-Uploads bereinigen" secondary>{null}</ActionForm>
       <details>
         <summary className="cursor-pointer min-h-11 font-semibold">Speicherlimits und Vorschauqualität</summary>
         <ActionForm action={saveArchiveSettings} submit="Archivoptionen speichern">

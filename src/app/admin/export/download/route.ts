@@ -21,6 +21,10 @@ export async function GET(request: Request) {
     if (format === 'zip') {
       const part = rawPart === null ? null : Number(rawPart)
       const archive = await makeProjectArchive(access, project, part, request.signal)
+      if (archive === 'restore_required') return new Response(
+        'Mindestens ein Original dieses Exports ist nur im iCloud-Archiv oder gerade in Bearbeitung. Stelle es unter iCloud & Speicher wieder her oder lade Teil 0 mit dem Zuordnungsmanifest.',
+        { status: 409, headers: { 'Cache-Control': 'private, no-store' } },
+      )
       return archive ? download(archive, 'application/zip', `hausbau-archiv${part === null ? '' : '-teil-' + part}.zip`)
         : new Response('Dieser Archivteil ist nicht vorhanden.', { status: 404 })
     }

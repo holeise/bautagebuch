@@ -24,11 +24,12 @@ export default async function Dashboard() {
     if (visitor?.scope === 'day') redirect('/bautagebuch')
     return <AccessRequired />
   }
+  if (access.kind === 'public' && !access.visibility.show_home) return <AccessRequired />
   const [{ data: project, error }, { data: days, error: daysError }, dayCount, { data: photos }, mediaCount, guestCount, { data: helperTotals }] = await Promise.all([
     readDashboard(access), readDays(access, { limit: 3 }), countDays(access), readMedia(access, { limit: 6 }), countMedia(access), countGuestGallery(access),
     access.kind === 'visitor' ? access.client.rpc('visitor_helper_totals', { p_secret: access.secret }).maybeSingle() : { data: null },
   ])
-  const hero = photos?.find((photo) => photo.is_cover) ?? photos?.[0]
+  const hero = photos?.find((photo) => photo.is_cover) ?? photos?.find((photo) => photo.preview_mime !== 'video/mp4')
   const progress = project?.progress ?? null
 
   return (
@@ -87,7 +88,7 @@ export default async function Dashboard() {
 
       {mediaCount !== null && guestCount !== null && <p className="panel p-4">{mediaCount + guestCount} freigegebene Fotos und Videos</p>}
       {photos && photos.length > 0 && <section className="section-stack">
-        <h2>Neueste Bilder</h2>
+        <h2>Neueste Projektmedien</h2>
         <MediaGallery media={photos} />
       </section>}
 

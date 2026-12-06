@@ -149,6 +149,9 @@ export async function startArchiveRestore(id: string, bytes: number, mime: strin
   const path = restoreLocation(projectId, id, job.operation)
   try {
     if ((await bucket.exists(path)).data) return { operation: job.operation, existing: true }
+    if (Date.parse(job.lease_ends) - Date.now() < 135 * 60 * 1000) {
+      return { error: 'Das Zeitfenster für den Upload ist abgelaufen. Starte die Wiederherstellung später neu.' }
+    }
     const { data, error } = await bucket.createSignedUploadUrl(path, { upsert: false })
     if (!data || error) return { error: 'Der Upload aus dem Archiv konnte nicht vorbereitet werden.' }
     return { operation: job.operation, url: data.signedUrl, apiKey: supabaseConfig()?.key }
@@ -189,8 +192,38 @@ export async function finishArchiveRestore(id: string, operation: string): Promi
       p_project: projectId, p_id: id, p_operation: operation, p_result: 'online',
     })
     if (!result.data) return { error: 'Der Status konnte noch nicht aktualisiert werden. Wiederhole die Prüfung.' }
-    await temp.remove([tempPath])
   } catch { return { error: 'Die Wiederherstellung wurde unterbrochen. Versuche es mit derselben Datei erneut.' } }
   refresh()
   return { success: 'Original wieder online und per SHA-256 verifiziert.' }
+}
+
+export async function cleanExpiredArchiveUploads(): Promise<FormState> {
+  const { projectId } = await requireProjectAdmin()
+  const service = storageService()
+  if (!service) return { error: 'Die Bereinigung ist nicht eingerichtet.' }
+  const result = await service.rpc('expired_admin_uploads', { p_project: projectId })
+  if (result.error || !result.data) return { error: 'Abgelaufene Uploads konnten nicht ermittelt werden.' }
+  let cleared = 0
+  for (const row of result.data) {
+    const source = row.kind === 'restore' && row.operation
+      ? { bucket: restoreBucket, key: restoreLocation(projectId, row.id, row.operation) }
+      : row.kind !== 'restore' ? originalLocation(projectId, row.kind, row.id) : null
+    if (!source) continue
+    const removed = await service.storage.from(source.bucket).remove([source.key])
+    if (removed.error) continue
+    if (row.kind === 'photo') {
+      const previews = await service.storage.from(previewsBucket).remove([
+        `${projectId}/${row.id}/preview.webp`, `${projectId}/${row.id}/preview.mp4`,
+      ])
+      if (previews.error) continue
+    }
+    const finished = await service.rpc('finish_expired_admin_upload', {
+      p_project: projectId, p_kind: row.kind, p_asset: row.id, p_operation: row.operation,
+    })
+    if (finished.data) cleared++
+  }
+  refresh()
+  revalidatePath('/admin/medien')
+  return cleared === result.data.length ? { success: `${cleared} abgelaufene Uploads bereinigt.` }
+    : { error: `${cleared} Uploads bereinigt. Für die übrigen kannst du den Vorgang wiederholen.` }
 }

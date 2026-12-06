@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import type { Metadata } from 'next'
 import { requireProjectAdmin } from '@/lib/project'
 
@@ -10,7 +11,7 @@ export default async function Exports() {
     <p>Exporte enthalten interne Daten und können auf dem Gerät gespeichert werden.</p>
     <section className="form-panel section-stack">
       <h2>Projektarchiv</h2>
-      <p>Das Archiv enthält Originalmedien, Dokumente, Audiodateien, JSON, eine HTML-Version und eine XLSX-Datei.</p>
+      <p>Das Archiv enthält Originalmedien, Dokumente, Audiodateien, JSON, eine HTML-Version und eine XLSX-Datei. Stelle nur in iCloud vorhandene Originale vor dem vollständigen Export unter <Link className="text-link" href="/admin/icloud">iCloud &amp; Speicher</Link> wieder her. Teil 0 enthält ihre archivierten Pfade und Prüfsummen.</p>
       <div className="flex flex-wrap gap-3">
         <a className="button" href="/admin/export/download?format=zip">ZIP herunterladen</a>
         <a className="button button-secondary" href="/admin/export/download?format=zip&teil=0">Metadaten und Zuordnungsmanifest</a>

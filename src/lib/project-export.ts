@@ -4,7 +4,8 @@ import { collectRows, type ExportTable } from './export-files'
 import { formatDate } from './format'
 import { documentBucket, documentPath } from './document-fields'
 import { guestOriginals, guestPreviews, pathForGuestAsset } from './guest-media-fields'
-import { originalsBucket, previewsBucket } from './media-fields'
+import { isProjectVideo, originalsBucket, previewsBucket, projectPreviewFile } from './media-fields'
+import type { ArchiveKind, ArchiveStorage } from './archive-fields'
 import type { Database } from './supabase/types'
 
 type Admin = Extract<Awaited<ReturnType<typeof getProjectAdmin>>, { status: 'admin' }>
@@ -26,7 +27,7 @@ const sheetNames: Partial<Record<ProjectTable, string>> = {
 }
 
 export type AssetFile = {
-  id: string; bucket: string; key: string; name: string; bytes: number; original: boolean;
+  id: string; bucket: string; key: string; name: string; bytes: number; original: boolean; archive?: { path: string | null; sha256: string | null; storage: ArchiveStorage };
 }
 const ext: Record<string, string> = {
   'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif',
@@ -35,7 +36,7 @@ const ext: Record<string, string> = {
 }
 
 export async function readProjectArchive({ client, projectId }: Admin) {
-  const [days, photos, guests, documents, datasets] = await Promise.all([
+  const [days, photos, guests, documents, archival, datasets] = await Promise.all([
     collectRows((from, to) => client.from('journal_days').select('*').eq('project_id', projectId).order('day_date').order('id').range(from, to)),
     collectRows((from, to) => client.from('project_media').select('*').eq('project_id', projectId)
       .in('status', ['ready', 'original_only']).order('id').range(from, to)),
@@ -43,30 +44,37 @@ export async function readProjectArchive({ client, projectId }: Admin) {
       .eq('project_id', projectId).in('state', ['ready', 'original_only']).order('id').range(from, to)),
     collectRows((from, to) => client.from('project_documents').select('*').eq('project_id', projectId)
       .eq('state', 'ready').order('id').range(from, to)),
+    collectRows((from, to) => client.from('archive_assets').select('source_kind, source_id, copy_path, sha256, storage_state')
+      .eq('project_id', projectId).order('id').range(from, to)),
     Promise.all(portableTables.map(async (table) => ({
       table,
       rows: await collectRows((from, to) => client.from(table).select('*').eq('project_id', projectId)
         .order(stableOrder[table] ?? 'id').range(from, to)),
     }))),
   ])
-  if (!days || !photos || !guests || !documents || datasets.some(({ rows }) => !rows)) return null
+  if (!days || !photos || !guests || !documents || !archival || datasets.some(({ rows }) => !rows)) return null
+  const bySource = new Map(archival.map((row) => [row.source_kind + row.source_id, row]))
+  function archive(kind: ArchiveKind, id: string) {
+    const row = bySource.get(kind + id)
+    return row && { path: row.copy_path, sha256: row.sha256, storage: row.storage_state }
+  }
   const files: AssetFile[] = []
   for (const item of photos) {
     files.push({ id: item.id, bucket: originalsBucket, key: `${projectId}/${item.id}/original`,
-      name: `medien/${item.id}/original.${ext[item.original_mime]}`, bytes: item.original_bytes, original: true })
-    if (item.preview_bytes) files.push({ id: item.id, bucket: previewsBucket, key: `${projectId}/${item.id}/preview.webp`,
-      name: `medien/${item.id}/vorschau.webp`, bytes: item.preview_bytes, original: false })
+      name: `medien/${item.id}/original.${ext[item.original_mime]}`, bytes: item.original_bytes, original: true, archive: archive('photo', item.id) })
+    if (item.preview_bytes) files.push({ id: item.id, bucket: previewsBucket, key: `${projectId}/${item.id}/${projectPreviewFile(item.original_mime)}`,
+      name: `medien/${item.id}/vorschau.${isProjectVideo(item.original_mime) ? 'mp4' : 'webp'}`, bytes: item.preview_bytes, original: false })
   }
   for (const item of guests) {
     files.push({ id: item.id, bucket: guestOriginals, key: pathForGuestAsset(projectId, item.id, 'original'),
-      name: `gastmedien/${item.id}/original.${ext[item.original_mime]}`, bytes: item.original_bytes, original: true })
+      name: `gastmedien/${item.id}/original.${ext[item.original_mime]}`, bytes: item.original_bytes, original: true, archive: archive('guest', item.id) })
     if (item.preview_bytes && item.preview_mime) files.push({
       id: item.id, bucket: guestPreviews, key: pathForGuestAsset(projectId, item.id, 'preview'),
       name: `gastmedien/${item.id}/vorschau.${ext[item.preview_mime]}`, bytes: item.preview_bytes, original: false,
     })
   }
   for (const item of documents) files.push({ id: item.id, bucket: documentBucket, key: documentPath(projectId, item.id),
-    name: `dokumente/${item.id}/original.${ext[item.mime]}`, bytes: item.bytes, original: true })
+    name: `dokumente/${item.id}/original.${ext[item.mime]}`, bytes: item.bytes, original: true, archive: archive('document', item.id) })
 
   const records = new Map(datasets.map(({ table, rows }) => [table, (rows ?? []) as Record<string, unknown>[]]))
   const publishedIds = new Set((records.get('journal_publications') ?? []).map((row) => row.day_id))
@@ -124,7 +132,7 @@ export function archiveHtml(data: ProjectArchive) {
       return block.text ? `<${tag}>${escaped(block.text)}</${tag}>` : ''
     }).join('')
     const regular = data.photos.filter((item) => item.day_id === day.id).map((item) => ({
-      id: item.id, title: item.caption, video: false,
+      id: item.id, title: item.caption, video: isProjectVideo(item.original_mime),
     }))
     const files = [...regular, ...(attachmentsByDay.get(day.id) ?? []).map((item) => ({
       id: item.id, title: '', video: item.preview_mime === 'video/mp4',

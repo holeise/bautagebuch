@@ -3,7 +3,7 @@ import type { NextConfig } from 'next'
 const config: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ['exifr', 'ffmpeg-static'],
-  outputFileTracingIncludes: { '/beitragen': ['./node_modules/ffmpeg-static/ffmpeg'] },
+  outputFileTracingIncludes: { '/beitragen': ['./node_modules/ffmpeg-static/ffmpeg'], '/admin/medien': ['./node_modules/ffmpeg-static/ffmpeg'] },
   async headers() {
     return [
       {

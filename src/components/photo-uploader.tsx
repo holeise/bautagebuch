@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { finishPhoto, startPhoto } from '@/app/actions/media'
 import { uploadDirect } from '@/lib/direct-upload'
-import { acceptedPhotos, photoLimit } from '@/lib/media-fields'
+import { acceptedPhotos, adminVideoLimit, isProjectVideo, photoLimit } from '@/lib/media-fields'
 
 type Task = { id: string; file: File; mime: string; progress: number; state: 'ready' | 'busy' | 'error' | 'done'; message?: string }
 
@@ -19,14 +19,15 @@ export function PhotoUploader({ days }: { days: { id: string; date: string; titl
     if (!list?.length) return
     const available = Math.max(0, 20 - tasks.filter(({ state }) => state !== 'done').length)
     const selection = Array.from(list)
-    setNotice(selection.length > available ? 'Es können bis zu 20 Fotos auf einmal vorbereitet werden.' : '')
+    setNotice(selection.length > available ? 'Es können bis zu 20 Dateien auf einmal vorbereitet werden.' : '')
     const newTasks = selection.slice(0, available).map((file): Task => {
       const ext = file.name.split('.').at(-1)?.toLowerCase()
-      const mime = file.type || (ext === 'heic' || ext === 'heif' ? 'image/' + ext : '')
-      const large = file.size > photoLimit
+      const mime = file.type || (ext === 'heic' || ext === 'heif' ? 'image/' + ext : ext === 'mov' ? 'video/quicktime' : ext === 'mp4' ? 'video/mp4' : '')
+      const limit = isProjectVideo(mime) ? adminVideoLimit : photoLimit
+      const large = file.size > limit
       return {
         id: crypto.randomUUID(), file, mime, progress: 0,
-        state: large ? 'error' : 'ready', message: large ? 'Das Foto ist größer als 12 MiB.' : undefined,
+        state: large ? 'error' : 'ready', message: large ? `Die Datei ist größer als ${limit / 1048576} MiB.` : undefined,
       }
     })
     setTasks((current) => [...current.filter(({ state }) => state !== 'done'), ...newTasks])
@@ -42,9 +43,11 @@ export function PhotoUploader({ days }: { days: { id: string; date: string; titl
       for (const task of selected) {
         update(task.id, { state: 'busy', progress: 0, message: 'Wird vorbereitet …' })
         try {
-          const start = await startPhoto(task.id, task.file.name, task.mime, task.file.size, day || null)
+          const digest = await crypto.subtle.digest('SHA-256', await task.file.arrayBuffer())
+          const checksum = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+          const start = await startPhoto(task.id, task.file.name, task.mime, task.file.size, day || null, checksum)
           if (start.error) { update(task.id, { state: 'error', message: start.error }); continue }
-          if (start.saved) { update(task.id, { state: 'done', progress: 100, message: 'Bereits gespeichert.' }); continue }
+          if (start.saved) { update(task.id, { state: 'done', progress: 100, message: start.duplicate ? 'Dieses Original gibt es bereits in den Projektmedien.' : 'Bereits gespeichert.' }); continue }
           if (start.url) {
             update(task.id, { message: 'Wird hochgeladen …' })
             const ok = await uploadDirect(start.url, task.file, task.mime, (value) => update(task.id, { progress: value }), start.apiKey)
@@ -69,8 +72,8 @@ export function PhotoUploader({ days }: { days: { id: string; date: string; titl
   }
 
   return <section className="form-panel section-stack">
-    <h2>Fotos hinzufügen</h2>
-    <p>Wähle Fotos aus der Fotomediathek oder aus Dateien. Pro Bild sind bis zu 12 MiB möglich.</p>
+    <h2>Fotos und Videos hinzufügen</h2>
+    <p>Wähle Fotos und Videos aus der Fotomediathek oder aus Dateien. Unterstützt sind Fotos bis 12 MiB und MP4/MOV bis zum Projektlimit von höchstens 48 MiB und unter 90 Sekunden.</p>
     <label className="field">Bautag
       <select value={day} onChange={(event) => setDay(event.target.value)} disabled={busy}>
         <option value="">Später zuordnen</option>
@@ -78,13 +81,13 @@ export function PhotoUploader({ days }: { days: { id: string; date: string; titl
       </select>
     </label>
     <label className="field">Fotomediathek oder Dateien
-      <input type="file" accept={acceptedPhotos} multiple disabled={busy} onChange={(event) => {
+      <input type="file" accept={acceptedPhotos + ',video/mp4,video/quicktime,.mov,.mp4'} multiple disabled={busy} onChange={(event) => {
         choose(event.target.files)
         event.target.value = ''
       }} />
     </label>
     <label className="field">Kamera
-      <input type="file" accept="image/*" capture="environment" disabled={busy} onChange={(event) => {
+      <input type="file" accept="image/*,video/*" capture="environment" disabled={busy} onChange={(event) => {
         choose(event.target.files)
         event.target.value = ''
       }} />
@@ -94,12 +97,12 @@ export function PhotoUploader({ days }: { days: { id: string; date: string; titl
       <span>{task.file.name}</span>
       <p role={task.state === 'error' ? 'alert' : 'status'}>{task.message}</p>
       {task.state === 'busy' && <progress aria-label={`Uploadfortschritt für ${task.file.name}`} value={task.progress} max={100} />}
-      {!busy && task.state === 'error' && task.file.size <= photoLimit &&
+      {!busy && task.state === 'error' && task.file.size <= (isProjectVideo(task.mime) ? adminVideoLimit : photoLimit) &&
         <button type="button" className="button button-secondary" onClick={() => upload([task])}>Erneut versuchen</button>}
       {!busy && (task.state === 'ready' || task.state === 'error') &&
         <button type="button" className="button button-secondary" onClick={() => setTasks((current) => current.filter(({ id }) => id !== task.id))}>Aus Auswahl entfernen</button>}
     </div>)}
     <button className="button" type="button" disabled={busy || !tasks.some(({ state }) => state === 'ready')}
-      onClick={() => upload(tasks.filter(({ state }) => state === 'ready'))}>Fotos hochladen</button>
+      onClick={() => upload(tasks.filter(({ state }) => state === 'ready'))}>Medien hochladen</button>
   </section>
 }

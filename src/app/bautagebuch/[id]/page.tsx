@@ -1,7 +1,7 @@
 import { inlineMediaItems } from '@/lib/inline-media'
 import { GuestMediaList } from '@/components/guest-media-list'
 import { MediaGallery } from '@/components/media-gallery'
-import { readMedia } from '@/lib/media'
+import { readMedia, readWebGuestMedia } from '@/lib/media'
 import Link from 'next/link'
 import { leaveVisitorSession } from '@/app/actions/contribution'
 import { notFound } from 'next/navigation'
@@ -21,11 +21,13 @@ export default async function JournalDayPage({ params }: { params: Promise<{ id:
     readMedia(access, { day: id, limit: 100 }),
     access.kind === 'visitor'
       ? access.client.rpc('read_visitor_contributions', { p_secret: access.secret, p_day_id: id })
-      : access.client.from('visitor_contributions').select('id, message').eq('project_id', access.projectId)
+      : access.kind === 'public' ? { data: [], error: null }
+        : access.client.from('visitor_contributions').select('id, message').eq('project_id', access.projectId)
         .eq('status', 'approved').eq('day_id', id).order('created_at', { ascending: false }).limit(100),
     access.kind === 'visitor'
       ? access.client.rpc('read_visitor_guest_media', { p_secret: access.secret, p_day_id: id, p_asset: null })
-      : access.client.from('approved_guest_media').select('id, preview_mime').eq('project_id', access.projectId).eq('day_id', id).limit(100),
+      : access.kind === 'public' ? readWebGuestMedia(access, id)
+        : access.client.from('approved_guest_media').select('id, preview_mime').eq('project_id', access.projectId).eq('day_id', id).limit(100),
   ])
   const cover = photos?.find((item) => item.is_cover)
   return <div className="page-stack">

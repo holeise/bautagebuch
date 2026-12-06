@@ -101,7 +101,7 @@ export function JournalEditor({ id, initial, initialVersion, publishedVersion: s
         {isMediaBlock(block.kind) && <>
           <fieldset className="section-stack">
             <legend>Medien zum Bautag</legend>
-            {media.filter((item) => block.kind === 'video' ? item.kind === 'guest-video' : item.kind !== 'guest-video')
+            {media.filter((item) => block.kind === 'video' ? (item.kind === 'guest-video' || item.kind === 'video') : (item.kind !== 'guest-video' && item.kind !== 'video'))
               .map((item) => <label key={item.id} className="check-field">
                 <input type={block.kind === 'gallery' ? 'checkbox' : 'radio'} name={block.key}
                   checked={block.mediaIds?.includes(item.id) ?? false}

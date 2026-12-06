@@ -8,7 +8,7 @@ const formats: Record<PhotoType, string> = {
   'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heif', 'image/heif': 'heif',
 }
 
-export async function makePhotoPreview(source: Buffer, mime: PhotoType) {
+export async function makePhotoPreview(source: Buffer, mime: PhotoType, quality = 82) {
   const image = sharp(source, { failOn: 'error', limitInputPixels: 60_000_000 })
   const info = await image.metadata()
   if (info.format !== formats[mime] || !info.width || !info.height || info.width * info.height > 60_000_000) {
@@ -26,7 +26,7 @@ export async function makePhotoPreview(source: Buffer, mime: PhotoType) {
   }
   try {
     const preview = await image.autoOrient().resize({ width: 1800, height: 1800, fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 82 }).toBuffer()
+      .webp({ quality }).toBuffer()
     return { preview, date }
   } catch {
     if (info.format !== 'heif') throw new Error('Unreadable picture')

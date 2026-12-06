@@ -1,5 +1,6 @@
 import 'server-only'
-import { PassThrough, Readable } from 'node:stream'
+import { createHash } from 'node:crypto'
+import { PassThrough, Readable, Transform } from 'node:stream'
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
 import { ZipArchive } from 'archiver-node'
 import { archiveHtml, archiveWorkbook, type AssetFile, type ProjectArchive } from './project-export'
@@ -32,6 +33,8 @@ export async function makeProjectArchive(access: Admin, records: ProjectArchive,
   const includeMetadata = part === null || part === 0
   const spreadsheet = includeMetadata ? await tableXlsx(archiveWorkbook(records)) : null
   const files = part === null ? records.files : part === 0 ? [] : parts[part - 1]
+  if (files.some((file) => file.archive && file.archive.storage !== 'online')) return 'restore_required' as const
+  const hashByName = new Map<string, string>()
   const archive = new ZipArchive({ store: true })
   const output = new PassThrough({ highWaterMark: 65536 })
   archive.on('warning', (error) => output.destroy(error))
@@ -46,12 +49,18 @@ export async function makeProjectArchive(access: Admin, records: ProjectArchive,
   })
   signal.addEventListener('abort', abort, { once: true })
   archive.pipe(output)
-  const manifest = {
-    version: 1, project: records.name, generated_at: new Date().toISOString(), part: part ?? 'full',
-    parts: parts.map((files, index) => ({ number: index + 1, bytes: files.reduce((total, file) => total + file.bytes, 0), files: files.length })),
-    files: parts.flatMap((files, index) => files.map((file) => ({ ...file, part: index + 1 }))),
+  function writeManifest() {
+    const manifest = {
+      version: 2, project: records.name, generated_at: new Date().toISOString(), part: part ?? 'full',
+      parts: parts.map((files, index) => ({ number: index + 1, bytes: files.reduce((total, file) => total + file.bytes, 0), files: files.length })),
+      files: parts.flatMap((files, index) => files.map((file) => ({
+        id: file.id, name: file.name, bytes: file.bytes, original: file.original, part: index + 1,
+        included: hashByName.has(file.name), sha256: hashByName.get(file.name) ?? file.archive?.sha256 ?? null,
+        archivePath: file.archive?.path ?? null, online: !file.archive || file.archive.storage === 'online',
+      }))),
+    }
+    archive.append(JSON.stringify(manifest, null, 2), { name: 'manifest.json' })
   }
-  archive.append(JSON.stringify(manifest, null, 2), { name: 'manifest.json' })
   if (includeMetadata) {
     const tables = Object.fromEntries(records.records)
     archive.append(JSON.stringify({
@@ -70,7 +79,26 @@ export async function makeProjectArchive(access: Admin, records: ProjectArchive,
         const response = await fetch(signed.data.signedUrl, { cache: 'no-store', signal, redirect: 'error' })
         if (!response.ok || !response.body) throw new Error('Archive file unavailable')
         const source = Readable.fromWeb(response.body as NodeReadableStream<Uint8Array>)
-        source.once('error', (error) => archive.destroy(error))
+        const hash = createHash('sha256')
+        let bytes = 0
+        const integrity = new Transform({
+          transform(chunk: Buffer, _encoding, done) {
+            bytes += chunk.length
+            hash.update(chunk)
+            done(null, chunk)
+          },
+          flush(done) {
+            const digest = hash.digest('hex')
+            if (bytes !== file.bytes || (file.archive?.sha256 && file.archive.sha256 !== digest)) {
+              done(new Error('Archive file integrity mismatch'))
+              return
+            }
+            hashByName.set(file.name, digest)
+            done()
+          },
+        })
+        source.once('error', (error) => integrity.destroy(error))
+        integrity.once('error', (error) => archive.destroy(error))
         const written = new Promise<void>((resolve, reject) => {
           const close = () => { archive.removeListener('entry', finished); reject(new Error('Archive stream closed')) }
           const finished = ({ name }: { name: string }) => {
@@ -82,9 +110,10 @@ export async function makeProjectArchive(access: Admin, records: ProjectArchive,
           output.once('close', close)
           archive.on('entry', finished)
         })
-        archive.append(source, { name: file.name })
+        archive.append(source.pipe(integrity), { name: file.name })
         await written
       }
+      writeManifest()
       await archive.finalize()
     } catch (error) {
       archive.abort()

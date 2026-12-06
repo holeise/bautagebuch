@@ -1,5 +1,7 @@
 'use server'
 
+import { createHash } from 'node:crypto'
+import { storageService } from '@/lib/supabase/storage-service'
 import { revalidatePath } from 'next/cache'
 import sharp from 'sharp'
 import { audioTypes, documentBucket, documentLimit, documentPath, documentTypes, type DocumentMime, type DocumentOwner } from '@/lib/document-fields'
@@ -29,7 +31,7 @@ export async function beginDocument(owner: DocumentOwner, id: string, file: { na
     entry_id: owner.entry ?? null,
     meeting_id: owner.kind === 'meeting' ? owner.id : null,
   }
-  const existing = await client.from('project_documents').select('contact_id, position_id, entry_id, meeting_id, bytes, mime, state')
+  const existing = await client.from('project_documents').select('contact_id, position_id, entry_id, meeting_id, bytes, mime, state, created_at')
     .eq('project_id', projectId).eq('id', id).maybeSingle()
   if (existing.error) return { error: 'Der Upload konnte nicht vorbereitet werden.' }
   if (existing.data) {
@@ -37,6 +39,7 @@ export async function beginDocument(owner: DocumentOwner, id: string, file: { na
     if (row.contact_id !== fields.contact_id || row.position_id !== fields.position_id || row.entry_id !== fields.entry_id
       || row.meeting_id !== fields.meeting_id || row.bytes !== file.size || row.mime !== file.mime) return { error: 'Wähle die Datei erneut aus.' }
     if (row.state === 'ready') return { saved: true }
+    if (Date.parse(row.created_at) < Date.now() - 45 * 60 * 1000) return { error: 'Diese Upload-Reservierung ist abgelaufen. Wähle die Datei neu aus.' }
   } else {
     const { error } = await client.from('project_documents').insert({
       ...fields, id, project_id: projectId, original_name: file.name.trim(), mime: file.mime as DocumentMime, bytes: file.size,
@@ -55,11 +58,12 @@ export async function beginDocument(owner: DocumentOwner, id: string, file: { na
 export async function registerDocument(id: string): Promise<FormState> {
   const { client, projectId } = await requireProjectAdmin()
   if (!isUuid(id)) return { error: 'Ungültiges Dokument.' }
-  const { data: row } = await client.from('project_documents').select('bytes, mime, state, contact_id, position_id, meeting_id')
+  const { data: row } = await client.from('project_documents').select('bytes, mime, state, contact_id, position_id, meeting_id, created_at')
     .eq('project_id', projectId).eq('id', id).maybeSingle()
   if (!row) return { error: 'Das Dokument ist nicht vorhanden.' }
   if (row.state === 'ready') return { success: 'Dokument gespeichert.' }
 
+  if (Date.parse(row.created_at) < Date.now() - 175 * 60 * 1000) return { error: 'Diese Upload-Reservierung ist abgelaufen. Wähle die Datei neu aus.' }
   const { data: file } = await client.storage.from(documentBucket).download(documentPath(projectId, id))
   if (!file || file.size !== row.bytes) return { error: 'Der Upload war unvollständig. Wähle die Datei erneut aus.' }
   const source = Buffer.from(await file.arrayBuffer())
@@ -81,6 +85,9 @@ export async function registerDocument(id: string): Promise<FormState> {
   const { data, error } = await client.from('project_documents').update({ state: 'ready' })
     .eq('project_id', projectId).eq('id', id).select('id').maybeSingle()
   if (error || !data) return { error: 'Die Dokumentprüfung konnte nicht abgeschlossen werden.' }
+  await storageService()?.rpc('record_archive_checksum', {
+    p_project: projectId, p_kind: 'document', p_source: id, p_sha: createHash('sha256').update(source).digest('hex'),
+  })
   refresh(row.contact_id, row.position_id, row.meeting_id)
   return { success: 'Dokument gespeichert.' }
 }

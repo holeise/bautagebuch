@@ -77,7 +77,8 @@ export async function finishGuestUpload(batch: string, id: string) {
   let preview: Buffer | null
   try {
     const source = Buffer.from(await original.data.arrayBuffer())
-    preview = video ? await makeVideoPreview(source) : (await makePhotoPreview(source, row.original_mime as PhotoType)).preview
+    const quality = video ? undefined : (await service.rpc('archive_photo_quality', { p_project: row.project_id })).data ?? undefined
+    preview = video ? await makeVideoPreview(source) : (await makePhotoPreview(source, row.original_mime as PhotoType, quality)).preview
   } catch (error) {
     if (video && !(error instanceof UnsupportedVideo)) {
       await complete('reserved')

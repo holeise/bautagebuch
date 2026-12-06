@@ -300,7 +300,7 @@ $$;
 
 -- No client capability grants deletion. An admin must verify a separate iCloud retrieval and wait through retention.
 create function public.archive_begin_maintenance(p_project uuid, p_id uuid, p_operation text)
-returns table (operation uuid, source_kind text, source_id uuid, original_mime text, original_bytes integer, sha256 text)
+returns table (operation uuid, source_kind text, source_id uuid, original_mime text, original_bytes integer, sha256 text, lease_ends timestamptz)
 language plpgsql security definer set search_path = ''
 as $$
 declare
@@ -324,7 +324,7 @@ begin
     end if;
   else return;
   end if;
-  return query select job.maintenance_id, job.source_kind, job.source_id, job.original_mime, job.original_bytes, job.sha256;
+  return query select job.maintenance_id, job.source_kind, job.source_id, job.original_mime, job.original_bytes, job.sha256, job.maintenance_until;
 end;
 $$;
 

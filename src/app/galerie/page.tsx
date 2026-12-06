@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: 'Galerie' }
 
 export default async function Gallery({ searchParams }: { searchParams: Promise<{ seite?: string; quelle?: string }> }) {
   const access = await getReadingAccess()
-  if (!access) return <AccessRequired />
+  if (!access || (access.kind === 'public' && !access.visibility.show_gallery)) return <AccessRequired />
   const { seite, quelle } = await searchParams
   const page = typeof seite === 'string' && /^\d{1,5}$/.test(seite) ? Math.max(1, Number(seite)) : 1
   const guests = quelle === 'beitraege'
