@@ -1,0 +1,205 @@
+import { execFileSync, spawn } from 'node:child_process'
+import { createServer, request as upstreamRequest } from 'node:http'
+import { createServer as createHttpsServer } from 'node:https'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { PGlite } from '@electric-sql/pglite'
+
+const db = new PGlite()
+const projectId = '10000000-0000-4000-8000-000000000001'
+const adminId = '20000000-0000-4000-8000-000000000001'
+const admin = { id: adminId, email: 'admin@example.invalid', aud: 'authenticated', role: 'authenticated' }
+const publishableKey = 'sb_publishable_regression_fixture'
+const activeSessions = new Map()
+const refreshSessions = new Map()
+
+// The production app speaks to an isolated HTTP fixture. SQL runs against the actual migration.
+// Synthetic tokens only exist in the fixture; it recognizes them by exact value.
+await db.exec(`
+  create role anon;
+  create role authenticated;
+  create schema auth;
+  create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, invited_at timestamptz);
+  create function auth.uid() returns uuid language sql stable as $$
+    select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+  $$;
+`)
+await db.exec(await readFile(new URL('../../supabase/migrations/20261206000100_phase_1.sql', import.meta.url), 'utf8'))
+await db.query('insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())', [adminId, admin.email])
+await db.query("insert into public.projects (id, slug) values ($1, 'unser-hausbau')", [projectId])
+await db.query("insert into public.project_public_settings (project_id, name) values ($1, 'Regressionstest')", [projectId])
+await db.query('insert into public.project_members (project_id, user_id) values ($1, $2)', [projectId, adminId])
+
+function newSession() {
+  const expiry = Math.floor(Date.now() / 1000) + 3600
+  const json = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const accessToken = [
+    json({ typ: 'JWT', alg: 'HS256' }),
+    json({ sub: adminId, exp: expiry, session_id: randomUUID() }),
+    Buffer.from(randomUUID()).toString('base64url'),
+  ].join('.')
+  const refreshToken = randomUUID()
+  activeSessions.set(accessToken, refreshToken)
+  refreshSessions.set(refreshToken, accessToken)
+  return { access_token: accessToken, refresh_token: refreshToken, expires_at: expiry, expires_in: 3600, token_type: 'bearer', user: admin }
+}
+
+function revoke(token) {
+  const refreshToken = activeSessions.get(token)
+  activeSessions.delete(token)
+  refreshSessions.delete(refreshToken)
+}
+
+async function projectQuery(authenticated, work) {
+  return db.transaction(async (tx) => {
+    await tx.exec(authenticated ? 'set local role authenticated' : 'set local role anon')
+    await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [authenticated ? adminId : ''])
+    return work(tx)
+  })
+}
+
+async function handle(request, response) {
+  const url = new URL(request.url, 'http://127.0.0.1:3102')
+  const { pathname, searchParams } = url
+  const token = request.headers.authorization?.replace(/^Bearer /, '')
+  function send(status, value) {
+    response.writeHead(status, { 'Content-Type': 'application/json' })
+    response.end(value === undefined ? undefined : JSON.stringify(value))
+  }
+  async function body() {
+    const chunks = []
+    for await (const chunk of request) chunks.push(chunk)
+    return JSON.parse(Buffer.concat(chunks).toString())
+  }
+
+  if (request.method === 'POST' && pathname === '/fixture/reset') {
+    await db.query(`
+      insert into public.project_public_settings (project_id, name) values ($1, 'Regressionstest')
+      on conflict (project_id) do update set
+        name = excluded.name, description = '', phase = '', progress = null, is_published = false
+    `, [projectId])
+    activeSessions.clear()
+    refreshSessions.clear()
+    return send(204)
+  }
+
+  if (request.method === 'DELETE' && pathname === '/fixture/settings') {
+    await db.query('delete from public.project_public_settings where project_id = $1', [projectId])
+    return send(204)
+  }
+
+  if (request.headers.apikey !== publishableKey) return send(401, { message: 'Unexpected fixture key' })
+  const authenticated = activeSessions.has(token)
+
+  if (request.method === 'POST' && pathname === '/auth/v1/token') {
+    const grant = searchParams.get('grant_type')
+    const data = await body()
+    if (grant === 'password' && data.email === admin.email && data.password === 'fixture-password') {
+      return send(200, newSession())
+    }
+    const previousToken = refreshSessions.get(data.refresh_token)
+    if (grant === 'refresh_token' && previousToken) {
+      revoke(previousToken)
+      return send(200, newSession())
+    }
+    return send(400, { code: 'invalid_grant', message: 'Invalid fixture credentials' })
+  }
+  if (pathname === '/auth/v1/user') {
+    return authenticated ? send(200, admin) : send(401, { code: 'session_not_found', message: 'Missing fixture session' })
+  }
+  if (pathname === '/auth/v1/logout' && request.method === 'POST' && authenticated) {
+    revoke(token)
+    return send(204)
+  }
+
+  if (pathname === '/rest/v1/rpc/read_public_project' && request.method === 'POST') {
+    if (token !== publishableKey) return send(401, { message: 'Public reads must use the anonymous client' })
+    const { p_slug } = await body()
+    const { rows } = await projectQuery(false, (tx) => tx.query('select * from public.read_public_project($1)', [p_slug]))
+    return send(200, rows)
+  }
+  if (pathname === '/rest/v1/projects' && request.method === 'GET') {
+    const slug = searchParams.get('slug')?.replace(/^eq\./, '')
+    const { rows } = await projectQuery(authenticated, (tx) => tx.query('select id from public.projects where slug = $1', [slug]))
+    return send(200, rows)
+  }
+  if (pathname === '/rest/v1/project_public_settings') {
+    const id = searchParams.get('project_id')?.replace(/^eq\./, '')
+    if (request.method === 'GET') {
+      const { rows } = await projectQuery(authenticated, (tx) => tx.query(
+        'select name, description, phase, progress, is_published from public.project_public_settings where project_id = $1', [id],
+      ))
+      return send(200, rows)
+    }
+    if (request.method === 'PATCH') {
+      const { name, description, phase, progress, is_published } = await body()
+      const { rows } = await projectQuery(authenticated, (tx) => tx.query(`
+        update public.project_public_settings set name = $1, description = $2, phase = $3, progress = $4, is_published = $5
+        where project_id = $6 returning is_published
+      `, [name, description, phase, progress, is_published, id]))
+      return send(200, rows)
+    }
+  }
+  return send(404, { message: `Unhandled fixture request ${request.method} ${pathname}` })
+}
+
+const server = createServer((request, response) => {
+  handle(request, response).catch((error) => {
+    response.writeHead(error.code === '42501' ? 403 : 500, { 'Content-Type': 'application/json' })
+    response.end(JSON.stringify({ code: error.code, message: error.message }))
+  })
+}).listen(3102, '127.0.0.1')
+
+// Exercise Secure cookies on HTTPS in Chromium and WebKit. The certificate is temporary.
+const tlsDirectory = mkdtempSync(join(tmpdir(), 'hausbau-test-'))
+const keyPath = join(tlsDirectory, 'key.pem')
+const certPath = join(tlsDirectory, 'cert.pem')
+try {
+  execFileSync('openssl', [
+    'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1',
+    '-keyout', keyPath, '-out', certPath,
+  ], { stdio: 'ignore' })
+} catch (error) {
+  rmSync(tlsDirectory, { recursive: true, force: true })
+  throw error
+}
+
+const https = createHttpsServer({
+  key: await readFile(keyPath), cert: await readFile(certPath),
+}, (request, response) => {
+  const upstream = upstreamRequest({
+    hostname: '127.0.0.1', port: 3103, path: request.url, method: request.method,
+    headers: { ...request.headers, 'x-forwarded-proto': 'https' },
+  }, (result) => {
+    response.writeHead(result.statusCode, result.headers)
+    result.pipe(response)
+  })
+  upstream.on('error', () => response.writeHead(503).end())
+  request.pipe(upstream)
+}).listen(3101, '127.0.0.1')
+
+const app = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', '3103'], {
+  stdio: 'inherit',
+  env: {
+    ...process.env,
+    NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:3102',
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publishableKey,
+    SUPABASE_SERVICE_ROLE_KEY: '',
+    APP_ORIGIN: 'https://127.0.0.1:3101',
+    NODE_EXTRA_CA_CERTS: certPath,
+  },
+})
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => app.kill(signal))
+}
+app.on('exit', (code) => {
+  https.close()
+  server.close()
+  rmSync(tlsDirectory, { recursive: true, force: true })
+  process.exit(code ?? 1)
+})

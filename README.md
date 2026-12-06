@@ -1,0 +1,95 @@
+# Unser Hausbau
+
+Unser Zuhause. Unsere Geschichte.
+
+Phase 1 enthält ein öffentliches Projektdashboard, Einstiegsseiten für Bautagebuch und Galerie sowie eine geschützte Verwaltung für Projekteinstellungen und Mitglieder. Bautage, Uploads und Helferstunden folgen in späteren Phasen. Der verbindliche Projektumfang steht in [PROJECT.md](PROJECT.md).
+
+## Lokal starten
+
+Node.js 22 oder neuer und npm werden benötigt. Die öffentliche Oberfläche ist ohne Supabase nutzbar und zeigt dann den Einrichtungszustand. Für Zugang zum Adminbereich ist ein bestätigtes Supabase-Konto mit Projektmitgliedschaft erforderlich.
+
+```sh
+npm ci
+npm run dev
+```
+
+Die App läuft unter `http://localhost:3000`. Kopiere für die Anbindung `.env.example` nach `.env.local`.
+
+| Variable | Verwendung |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Projekt-URL aus Supabase |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Öffentlicher Publishable Key, alternativ kompatibler Legacy-Anon-Key |
+| `SUPABASE_SERVICE_ROLE_KEY` | Serverseitiger Supabase-Service-Role-Key. Erforderlich für neue Admin-Einladungen per E-Mail. |
+| `APP_ORIGIN` | Feste App-Origin pro Umgebung, ohne Pfad. Für lokale Entwicklung beispielsweise `http://localhost:3000`. Erforderlich für E-Mail-Links. |
+
+## Supabase einrichten
+
+1. Lege ein separates Supabase-Projekt für Entwicklung oder Preview an. Wähle eine EU-Region und prüfe vor dem Anlegen die Tarifauswahl. Wechsle unter **Authentication → Providers** zu **Email** und aktiviere E-Mail/Passwort. Deaktiviere **Allow new users to sign up** in den Auth-Einstellungen und lasse anonyme Konten deaktiviert. Verwende mindestens 12 Zeichen als Passwort-Mindestlänge.
+2. Führe `supabase/migrations/20261206000100_phase_1.sql` einmal über den **SQL Editor** der neuen Datenbank aus. Bei Verwendung der Supabase CLI kannst du auf der vorgesehenen Testinstanz alternativ `supabase link --project-ref ...` und `supabase db push` ausführen. Verwende für dieselbe Instanz einen einheitlichen Migrationsweg, damit der CLI-Migrationsstand konsistent bleibt.
+3. Lege unter **Authentication → Users** den ersten Admin manuell an. Wähle **Add user → Create new user**, verwende eine kontrollierte E-Mail-Adresse und vergib ein individuelles starkes Passwort. Setze **Auto Confirm User** erst, nachdem du die Adresse geprüft hast. Kopiere die Benutzer-UUID. Führe nach Ersetzen von `ADMIN_UUID_HIER_EINSETZEN` im SQL Editor den Bootstrap aus.
+
+   ```sql
+   begin;
+
+   with new_project as (
+     insert into public.projects (slug)
+     values ('unser-hausbau')
+     returning id
+   ),
+   settings as (
+     insert into public.project_public_settings (project_id, name)
+     select id, 'Unser Hausbau' from new_project
+   )
+   insert into public.project_members (project_id, user_id)
+   select id, 'ADMIN_UUID_HIER_EINSETZEN'::uuid from new_project;
+
+   commit;
+   ```
+
+4. Setze unter **Authentication → URL Configuration** die **Site URL** auf die App-Origin der jeweiligen Umgebung. Erlaube unter **Redirect URLs** exakt `http://localhost:3000/auth/confirm` für die lokale Entwicklung oder die entsprechende HTTPS-URL der Umgebung mit dem Pfad `/auth/confirm`. Die App verwendet `APP_ORIGIN` für diese URL.
+5. Richte unter **Authentication → SMTP Settings** die Mailzustellung separat ein. Der Standardmailer von Supabase hat Einschränkungen bei Empfängern und Versandmenge. Verwende für echte Einladungen die konfigurierte Zustellung. Prüfe Absender und beide Mailvorlagen. Falls der Mailanbieter Linktracking aktiviert, deaktiviere es für Auth-Mails. Verwende im jeweiligen Template unter **Authentication → Email Templates** den passenden Link.
+
+   **Invite user**
+
+   ```html
+   <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=invite">Einladung annehmen</a>
+   ```
+
+   **Reset password**
+
+   ```html
+   <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=recovery">Neues Passwort setzen</a>
+   ```
+
+6. Setze die Umgebungsvariablen und starte die App neu. Melde dich auf `/login` an. Unter **Einstellungen** kannst du Projektname, Beschreibung, Bauphase und Fortschritt bearbeiten. Standardmäßig bleiben diese vier Felder privat. Wenn du „öffentlich anzeigen“ auswählst und speicherst, erscheinen sie auf der nächsten Navigation zur öffentlichen Übersicht oder beim Neuladen einer bereits geöffneten Seite. Die Speichermeldung nennt den gespeicherten Freigabestatus. Die Anwendung versendet Einladungen an neue Konten. Bei bestätigten bestehenden Konten wird der Projektzugriff zugeordnet. Teile diesen Personen die Anmeldeadresse mit.
+
+## Vercel vorbereiten
+
+1. Importiere das GitHub-Repository als **Next.js**-Projekt. Verwende das Repository-Hauptverzeichnis, Node.js **22.x** und Vercels Next.js-Standard für Build und Ausgabe. Der npm-Lockfile reproduziert die Abhängigkeiten.
+2. Wähle `main` als Production Branch. Hinterlege die Variablen aus der Tabelle separat für **Preview** und **Production**. Verknüpfe Preview mit einer isolierten Supabase-Instanz. Setze `SUPABASE_SERVICE_ROLE_KEY` als vertrauliche Variable und beschränke sie auf die vorgesehenen Umgebungen.
+3. Verwende für die Preview eine feste Vorschau-Origin, etwa den Vercel-Branch-Alias. Melde dich auf diesem Host an und öffne öffentliche und geschützte Seiten über dieselbe Adresse. Der Browser speichert das Session-Cookie nur für diesen Host. Ein Aufruf über eine andere Deployment-URL oder Custom Domain erfordert dort eine eigene Anmeldung. Setze `APP_ORIGIN` auf diese Origin und erlaube den exakten Pfad `/auth/confirm` in der Preview-Supabase-Instanz.
+4. Sobald die Produktionsdomain feststeht, setze die Production-Origin, Site URL und exakte Redirect-URL für die Produktionsinstanz. Kläre vor einer öffentlichen Freigabe die Datenschutzinformationen, ein ggf. erforderliches Impressum und die Freigabe veröffentlichter Inhalte. Prüfe für geplante Dienste die geltenden Tarifbedingungen.
+
+## Prüfen
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY= npm run build
+npx playwright install chromium
+npm run test:browser
+```
+
+Mit bereits installiertem Chromium kann der Pfad über `PLAYWRIGHT_CHROMIUM_EXECUTABLE` gesetzt werden. Die Browsertests starten den Production Build einmal ohne Konfiguration und einmal mit einem lokalen HTTP-Testdienst für Supabase Auth und PostgREST. Der Testdienst verwendet synthetische Sitzungen und führt die versionierte Migration in PostgreSQL über PGlite aus. Für die Session-Regressionen wird mit OpenSSL ein temporäres HTTPS-Zertifikat erzeugt. Getestet werden Navigation, Reload, Tabwechsel, Session-Refresh und Logout sowie Speichern, Freigabe und Rücknahme der Freigabe.
+
+WebKit lässt sich separat prüfen.
+
+```sh
+npx playwright install webkit
+PLAYWRIGHT_WEBKIT=1 npm run test:browser -- --project=regression-webkit
+```
+
+Der lokale Testdienst prüft die Anwendungslogik. Die [Datenbank-Testmatrix](DATABASE.md) beschreibt die Abnahme von Auth, Mail und Data API mit einer isolierten Supabase-Instanz. Prüfe iPhone und iPad zusätzlich mit Safari auf realen Geräten.
+
+[Design und Zustände](DESIGN.md) · [Datenbank und Rückrollen](DATABASE.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
