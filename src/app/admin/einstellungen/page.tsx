@@ -15,7 +15,7 @@ export default async function Settings() {
     <div className="page-stack">
       <div className="page-heading">
         <h1>Einstellungen</h1>
-        <p>Pflege die Angaben, die nach Freigabe auf der öffentlichen Übersicht erscheinen.</p>
+        <p>Du kannst die Angaben zuerst privat speichern und sie später auf der öffentlichen Übersicht freigeben.</p>
       </div>
       {error || !data ? (
         <p className="notice notice-error" role="alert">Die Einstellungen konnten nicht geladen werden. Prüfe, ob das Projekt vollständig eingerichtet ist.</p>
@@ -41,8 +41,9 @@ export default async function Settings() {
             </label>
             <label className="check-field">
               <Checkbox name="isPublished" defaultChecked={data.is_published} />
-              <span>Projektdaten öffentlich anzeigen. Veröffentlichte Angaben können von Dritten kopiert und indexiert werden.</span>
+              <span>Projektname, Beschreibung, Bauphase und Fortschritt öffentlich anzeigen.</span>
             </label>
+            <p className="text-sm text-muted">Die Auswahl gilt beim Speichern für alle vier Felder. Veröffentlichte Angaben können kopiert und indexiert werden.</p>
           </ActionForm>
         </div>
       )}

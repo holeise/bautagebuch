@@ -30,13 +30,20 @@ export async function saveProjectSettings(_: FormState, values: FormData): Promi
       progress: progress ? Number(progress) : null,
       is_published: values.get('isPublished') === 'on',
     })
-    .eq('project_id', projectId).select('project_id').maybeSingle()
+    .eq('project_id', projectId).select('is_published').maybeSingle()
 
-  if (error || !data) return { error: 'Die Einstellungen konnten nicht gespeichert werden.' }
+  if (error?.code === '42501' || (!error && !data)) {
+    return { error: 'Die Projekteinstellungen konnten nicht geändert werden. Lade die Seite neu und prüfe deinen Projektzugriff.' }
+  }
+  if (error || !data) {
+    return { error: 'Die Einstellungen konnten nicht gespeichert werden. Bitte versuche es erneut.' }
+  }
 
   revalidatePath('/')
   revalidatePath('/admin/einstellungen')
-  return { success: 'Projekteinstellungen gespeichert.' }
+  return { success: data.is_published
+    ? 'Projekteinstellungen gespeichert. Die Angaben sind auf der Übersicht öffentlich sichtbar.'
+    : 'Projekteinstellungen privat gespeichert. Die Angaben bleiben in der öffentlichen Übersicht verborgen.' }
 }
 
 export async function inviteAdmin(_: FormState, values: FormData): Promise<FormState> {

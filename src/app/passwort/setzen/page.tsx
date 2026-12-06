@@ -6,6 +6,8 @@ import { sessionClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = { title: 'Passwort setzen', robots: { index: false, follow: false } }
 
+export const dynamic = 'force-dynamic'
+
 export default async function SetPassword() {
   const client = await sessionClient()
   const session = await client?.auth.getUser()

@@ -7,6 +7,8 @@ import { supabaseConfig } from '@/lib/supabase/config'
 
 export const metadata: Metadata = { title: 'Passwort vergessen', robots: { index: false, follow: false } }
 
+export const dynamic = 'force-dynamic'
+
 export default function ForgotPassword() {
   const available = Boolean(supabaseConfig() && authConfirmUrl())
 

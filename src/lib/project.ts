@@ -20,17 +20,23 @@ export async function getPublicProject(): Promise<PublicProjectResult> {
   return { status: 'published', project: data }
 }
 
-export const requireProjectAdmin = cache(async () => {
+export const getProjectAdmin = cache(async () => {
   const client = await sessionClient()
-  if (!client) redirect('/login?status=setup')
+  if (!client) return { status: 'setup' } as const
 
   const { data: { user }, error: authError } = await client.auth.getUser()
-  if (authError || !user) redirect('/login?status=required')
+  if (authError || !user) return { status: 'required' } as const
 
   // RLS resolves the selected project only for current project admins.
   const { data: project, error } = await client
     .from('projects').select('id').eq('slug', projectSlug).maybeSingle()
-  if (error || !project) redirect('/login?status=denied')
+  if (error || !project) return { status: 'denied' } as const
 
-  return { client, projectId: project.id, user }
+  return { status: 'admin', client, projectId: project.id, user } as const
 })
+
+export async function requireProjectAdmin() {
+  const access = await getProjectAdmin()
+  if (access.status !== 'admin') redirect(`/login?status=${access.status}`)
+  return access
+}

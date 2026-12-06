@@ -6,6 +6,9 @@ import { EmptyState } from '@/components/empty-state'
 import { formatDate } from '@/lib/format'
 import { getPublicProject } from '@/lib/project'
 
+// Use a live anonymous projection on each request, even if Supabase was absent at build time.
+export const dynamic = 'force-dynamic'
+
 const metrics = [
   { label: 'Veröffentlichte Bautage', icon: BookOpen },
   { label: 'Freigegebene Medien', icon: Images },
@@ -37,6 +40,9 @@ export default async function Dashboard() {
 
       {result.status === 'unconfigured' && (
         <p className="notice">Die App ist noch nicht mit Supabase verbunden. Projektdaten erscheinen nach der Einrichtung und Freigabe.</p>
+      )}
+      {result.status === 'empty' && (
+        <p className="notice">Für dieses Projekt sind noch keine Angaben zur öffentlichen Anzeige freigegeben.</p>
       )}
       {result.status === 'error' && (
         <p className="notice notice-error" role="alert">Die Projektdaten können gerade nicht geladen werden. Bitte versuche es später erneut.</p>

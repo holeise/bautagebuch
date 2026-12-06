@@ -7,3 +7,10 @@
 - Supabase-Anmeldung, Abmeldung, Einladungs- und Rücksetzlinks, geschützte Projektverwaltung und Projektfreigabe.
 - Versionierte PostgreSQL-Migration mit RLS, öffentlicher Projektion und transaktionalem Schutz der letzten bestätigten Admin-Mitgliedschaft.
 - Einrichtung für Supabase und Vercel sowie automatisierte Berechtigungs-, Layout- und Zugänglichkeitsprüfungen.
+
+### Korrekturen nach dem Preview-Praxistest
+
+- Der Link „Adminbereich“ führte von öffentlichen Seiten immer nach `/login`. Im Regressionstest blieb das Session-Cookie vorhanden, während die Loginseite trotzdem das Anmeldeformular zeigte. Die Navigation führt direkt nach `/admin`. Die serverseitige Prüfung entscheidet über den Zugriff. Auch ein direkter Login-Aufruf erkennt einen bereits angemeldeten Projektadmin.
+- Wenn der Build ohne Supabase erstellt und Supabase erst zur Laufzeit konfiguriert wurde, konnte Next.js die statische Startseite ausliefern oder beim erneuten Rendern am Wechsel von statisch zu dynamisch scheitern. Dieser Fehler war lokal reproduzierbar. Die Supabase-Konfiguration wird serverseitig zur Laufzeit gelesen. Die Übersicht wird bei jedem Aufruf aus der anonymen, ungecachten Projektion gerendert.
+- Die frühere Erfolgsmeldung unterschied private Speicherung und öffentliche Freigabe nicht. Das Formular benennt jetzt die vier betroffenen Felder. Die Meldung verwendet den in Supabase gespeicherten Freigabestatus. Eine fehlende oder abgelehnte Aktualisierung meldet einen Fehler auf Deutsch.
+- Der Production Build wurde lokal mit drei Chromium-Regressionen geprüft. Der Download des Playwright-WebKit wurde von der Cloud-Netzwerkregel mit HTTP 403 blockiert. Die Wiederholung in Vercel Preview mit echter Supabase-Instanz und auf einem realen iPad steht noch aus. Die konkrete Ursache des Anzeigeproblems in der gemeldeten Preview wurde dort nicht verifiziert.

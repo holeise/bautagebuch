@@ -2,10 +2,8 @@ import 'server-only'
 import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
-import { sessionCookieOptions, supabaseConfig } from './config'
+import { sessionCookieOptions, supabaseConfig, supabaseFetch } from './config'
 import type { Database } from './types'
-
-const serverFetch: typeof fetch = (input, init) => fetch(input, { ...init, cache: 'no-store' })
 
 export async function sessionClient() {
   const config = supabaseConfig()
@@ -14,7 +12,7 @@ export async function sessionClient() {
   const cookieStore = await cookies()
   return createServerClient<Database>(config.url, config.key, {
     cookieOptions: sessionCookieOptions,
-    global: { fetch: serverFetch },
+    global: { fetch: supabaseFetch },
     cookies: {
       getAll: () => cookieStore.getAll(),
       setAll(values) {
@@ -34,6 +32,6 @@ export function publicClient() {
 
   return createClient<Database>(config.url, config.key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { fetch: serverFetch },
+    global: { fetch: supabaseFetch },
   })
 }

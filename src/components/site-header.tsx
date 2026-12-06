@@ -17,7 +17,6 @@ export function SiteHeader() {
   const open = openedOn === pathname
   const menuId = useId()
   const toggle = useRef<HTMLButtonElement>(null)
-  const admin = pathname.startsWith('/admin')
 
   return (
     <header className="site-header" onKeyDown={(event) => {
@@ -27,7 +26,7 @@ export function SiteHeader() {
       }
     }}>
       <div className="site-shell header-inner">
-        <Link href="/" className="brand" onClick={() => setOpenedOn(null)}>
+        <Link href="/" prefetch={false} className="brand" onClick={() => setOpenedOn(null)}>
           <span className="brand-mark"><House size={22} strokeWidth={1.7} aria-hidden /></span>
           Unser Hausbau
         </Link>
@@ -39,11 +38,11 @@ export function SiteHeader() {
         <nav id={menuId} className="primary-nav" data-open={open} aria-label="Hauptnavigation">
           <div className="nav-links">
             {links.map(({ href, label }) => (
-              <Link key={href} href={href} aria-current={pathname === href ? 'page' : undefined}
+              <Link key={href} href={href} prefetch={href === '/' ? false : undefined} aria-current={pathname === href ? 'page' : undefined}
                 onClick={() => setOpenedOn(null)}>{label}</Link>
             ))}
           </div>
-          <Link className="admin-link" href={admin ? '/admin' : '/login'}
+          <Link className="admin-link" href="/admin" prefetch={false}
             onClick={() => setOpenedOn(null)} aria-current={pathname === '/login' ? 'page' : undefined}>
             <LockKeyhole size={15} aria-hidden /> Adminbereich
           </Link>

@@ -1,7 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import { login, logout } from '@/app/actions/auth'
 import { ActionForm } from '@/components/action-form'
+import { getProjectAdmin } from '@/lib/project'
 import { supabaseConfig } from '@/lib/supabase/config'
 
 export const metadata: Metadata = { title: 'Anmelden', robots: { index: false, follow: false } }
@@ -18,6 +20,10 @@ export default async function Login({ searchParams }: {
 }) {
   const { status } = await searchParams
   const configured = Boolean(supabaseConfig())
+  if (configured && status !== 'logout' && status !== 'logout-error' &&
+      (await getProjectAdmin()).status === 'admin') {
+    redirect('/admin')
+  }
   const message = status && Object.hasOwn(messages, status) ? messages[status] : null
 
   return (

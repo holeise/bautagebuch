@@ -61,13 +61,13 @@ Die App läuft unter `http://localhost:3000`. Kopiere für die Anbindung `.env.e
    <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=recovery">Neues Passwort setzen</a>
    ```
 
-6. Setze die Umgebungsvariablen und starte die App neu. Melde dich auf `/login` an. Unter **Einstellungen** kannst du Projektfelder bearbeiten und zur öffentlichen Anzeige freigeben. Änderungen an freigegebenen Feldern erscheinen nach dem Speichern öffentlich. Die Anwendung versendet Einladungen an neue Konten. Bei bestätigten bestehenden Konten wird der Projektzugriff zugeordnet. Teile diesen Personen die Anmeldeadresse mit.
+6. Setze die Umgebungsvariablen und starte die App neu. Melde dich auf `/login` an. Unter **Einstellungen** kannst du Projektname, Beschreibung, Bauphase und Fortschritt bearbeiten. Standardmäßig bleiben diese vier Felder privat. Wenn du „öffentlich anzeigen“ auswählst und speicherst, erscheinen sie auf der nächsten Navigation zur öffentlichen Übersicht oder beim Neuladen einer bereits geöffneten Seite. Die Speichermeldung nennt den gespeicherten Freigabestatus. Die Anwendung versendet Einladungen an neue Konten. Bei bestätigten bestehenden Konten wird der Projektzugriff zugeordnet. Teile diesen Personen die Anmeldeadresse mit.
 
 ## Vercel vorbereiten
 
 1. Importiere das GitHub-Repository als **Next.js**-Projekt. Verwende das Repository-Hauptverzeichnis, Node.js **22.x** und Vercels Next.js-Standard für Build und Ausgabe. Der npm-Lockfile reproduziert die Abhängigkeiten.
 2. Wähle `main` als Production Branch. Hinterlege die Variablen aus der Tabelle separat für **Preview** und **Production**. Verknüpfe Preview mit einer isolierten Supabase-Instanz. Setze `SUPABASE_SERVICE_ROLE_KEY` als vertrauliche Variable und beschränke sie auf die vorgesehenen Umgebungen.
-3. Lege für Preview mit Mailfunktion eine feste Vorschau-Origin fest, etwa über einen Vercel-Branch-Alias. Setze `APP_ORIGIN` auf diese Origin und erlaube den exakten Pfad `/auth/confirm` in der Preview-Supabase-Instanz.
+3. Verwende für die Preview eine feste Vorschau-Origin, etwa den Vercel-Branch-Alias. Melde dich auf diesem Host an und öffne öffentliche und geschützte Seiten über dieselbe Adresse. Der Browser speichert das Session-Cookie nur für diesen Host. Ein Aufruf über eine andere Deployment-URL oder Custom Domain erfordert dort eine eigene Anmeldung. Setze `APP_ORIGIN` auf diese Origin und erlaube den exakten Pfad `/auth/confirm` in der Preview-Supabase-Instanz.
 4. Sobald die Produktionsdomain feststeht, setze die Production-Origin, Site URL und exakte Redirect-URL für die Produktionsinstanz. Kläre vor einer öffentlichen Freigabe die Datenschutzinformationen, ein ggf. erforderliches Impressum und die Freigabe veröffentlichter Inhalte. Prüfe für geplante Dienste die geltenden Tarifbedingungen.
 
 ## Prüfen
@@ -76,11 +76,20 @@ Die App läuft unter `http://localhost:3000`. Kopiere für die Anbindung `.env.e
 npm run lint
 npm run typecheck
 npm test
-npm run build
+NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY= npm run build
 npx playwright install chromium
 npm run test:browser
 ```
 
-Mit bereits installiertem Chromium kann der Pfad über `PLAYWRIGHT_CHROMIUM_EXECUTABLE` gesetzt werden. Erstelle den Build für die Browsertests ohne Supabase-Konfiguration. Die Tests starten diesen Build lokal und decken öffentliche Routen, Tastaturbedienung, 390/768/1024/1440 px, Axe und den Admin-Zugriff ohne Supabase ab. Führe Auth-, Mail- und API-Integrationstests nach der [Datenbank-Testmatrix](DATABASE.md) gegen eine isolierte Supabase-Instanz durch. Prüfe iPhone und iPad zusätzlich mit Safari auf realen Geräten.
+Mit bereits installiertem Chromium kann der Pfad über `PLAYWRIGHT_CHROMIUM_EXECUTABLE` gesetzt werden. Die Browsertests starten den Production Build einmal ohne Konfiguration und einmal mit einem lokalen HTTP-Testdienst für Supabase Auth und PostgREST. Der Testdienst verwendet synthetische Sitzungen und führt die versionierte Migration in PostgreSQL über PGlite aus. Für die Session-Regressionen wird mit OpenSSL ein temporäres HTTPS-Zertifikat erzeugt. Getestet werden Navigation, Reload, Tabwechsel, Session-Refresh und Logout sowie Speichern, Freigabe und Rücknahme der Freigabe.
+
+WebKit lässt sich separat prüfen.
+
+```sh
+npx playwright install webkit
+PLAYWRIGHT_WEBKIT=1 npm run test:browser -- --project=regression-webkit
+```
+
+Der lokale Testdienst prüft die Anwendungslogik. Die [Datenbank-Testmatrix](DATABASE.md) beschreibt die Abnahme von Auth, Mail und Data API mit einer isolierten Supabase-Instanz. Prüfe iPhone und iPad zusätzlich mit Safari auf realen Geräten.
 
 [Design und Zustände](DESIGN.md) · [Datenbank und Rückrollen](DATABASE.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)

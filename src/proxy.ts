@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { sessionCookieOptions, supabaseConfig } from '@/lib/supabase/config'
+import { sessionCookieOptions, supabaseConfig, supabaseFetch } from '@/lib/supabase/config'
 
 export async function proxy(request: NextRequest) {
   const config = supabaseConfig()
@@ -11,6 +11,7 @@ export async function proxy(request: NextRequest) {
 
   const client = createServerClient(config.url, config.key, {
     cookieOptions: sessionCookieOptions,
+    global: { fetch: supabaseFetch },
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll(values, headers) {
