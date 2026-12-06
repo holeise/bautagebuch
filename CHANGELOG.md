@@ -49,3 +49,9 @@
 - Medien direkt im Bautagseditor, Titelbild, Reihenfolge und bewusste Freigabe.
 - Wiederverwendbarer QR-Zugang und vereinfachte Moderation neuer Besucherbeiträge.
 - Additives SQL-Upgrade 026–028 für das vorhandene Projekt.
+
+## Helfertage in Casa del Holei
+
+- Anwesende Helfer direkt im Bautag auswählen. Die Verwaltung zählt je Helfer und Kalenderdatum einen Einsatz, sobald mindestens ein zugeordneter Bautag veröffentlicht ist.
+- Chronologische Helferprofile, sortierbare Helferliste und Tagesexporte. Historische Stunden sind separat als CSV, XLSX und PDF exportierbar.
+- Eingeladene sehen am Bautag die Namen. Migration 029 sichert alte Buchungen und entzieht dem früheren Besucher-Endpunkt für Stundensummen die Ausführungsberechtigung.

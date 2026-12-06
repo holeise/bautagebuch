@@ -40,21 +40,38 @@ export async function createJournalDay(_: FormState, values: FormData): Promise<
   redirect(`/admin/bautagebuch/${data.id}`)
 }
 
-export async function saveJournalDraft(id: string, version: number, draft: JournalDraft) {
+export async function saveJournalDraft(id: string, version: number, draft: JournalDraft, helperIds?: string[]) {
   const { client, projectId } = await requireProjectAdmin()
-  if (!uuid.test(id) || !Number.isInteger(version) || version < 1 || !validDraft(draft)) {
-    return { error: 'Prüfe Datum, Titel, Textlängen und Blöcke.' }
+  if (!uuid.test(id) || !Number.isInteger(version) || version < 1 || !validDraft(draft) ||
+      (helperIds !== undefined && (!Array.isArray(helperIds) || helperIds.length > 2000 ||
+        helperIds.some((helper) => typeof helper !== 'string' || !uuid.test(helper))))) {
+    return { error: 'Prüfe Datum, Titel, Textlängen, Blöcke und Helferauswahl.' }
   }
   const { day_date, title, summary, phase, trade, weather, work_done, moments, open_issues, next_steps, blocks } = draft
-  const { data, error } = await client.from('journal_days')
-    .update({
-      day_date, title, summary, phase, trade, weather, work_done, moments, open_issues, next_steps,
-      blocks: blocks.map(({ kind, text, mediaIds }) => isMediaBlock(kind) ? { kind, text, mediaIds: mediaIds!.map((id) => id.toLowerCase()) } : { kind, text }),
+  const fields = {
+    day_date, title, summary, phase, trade, weather, work_done, moments, open_issues, next_steps,
+    blocks: blocks.map(({ kind, text, mediaIds }) => isMediaBlock(kind) ? { kind, text, mediaIds: mediaIds!.map((id) => id.toLowerCase()) } : { kind, text }),
+  }
+  let saved: number | null
+  if (helperIds !== undefined) {
+    const { data, error } = await client.rpc('save_journal_with_attendance', {
+      p_project: projectId, p_day: id, p_version: version, p_draft: fields, p_helpers: helperIds,
     })
-    .eq('id', id).eq('project_id', projectId).eq('version', version).select('version').maybeSingle()
-  if (error) return { error: 'Der Entwurf konnte nicht gespeichert werden. Versuche es erneut.' }
-  if (!data) return { error: 'Der Entwurf wurde inzwischen geändert oder gelöscht. Sichere deinen Text und lade die Seite neu.' }
-  return { version: data.version }
+    if (error?.code === '22023' || error?.code === '23503') return { error: 'Die Helferauswahl hat sich geändert. Lade den Bautag neu.' }
+    if (error) return { error: 'Bautag und Helferauswahl konnten nicht gespeichert werden. Versuche es erneut.' }
+    saved = data
+    if (saved !== null) {
+      revalidatePath('/admin/helfer', 'layout')
+      revalidatePath(`/bautagebuch/${id}`)
+    }
+  } else {
+    const { data, error } = await client.from('journal_days').update(fields)
+      .eq('id', id).eq('project_id', projectId).eq('version', version).select('version').maybeSingle()
+    if (error) return { error: 'Der Entwurf konnte nicht gespeichert werden. Versuche es erneut.' }
+    saved = data?.version ?? null
+  }
+  if (saved === null) return { error: 'Der Entwurf wurde inzwischen geändert oder gelöscht. Sichere deinen Text und lade die Seite neu.' }
+  return { version: saved }
 }
 
 export async function changePublication(id: string, version: number, publish: boolean): Promise<FormState> {
@@ -76,6 +93,7 @@ export async function changePublication(id: string, version: number, publish: bo
   revalidatePath('/bautagebuch')
   revalidatePath('/galerie')
   revalidatePath('/admin/bautagebuch')
+  revalidatePath('/admin/helfer', 'layout')
   return { success: publish ? 'Gespeicherte Fassung für eingeladene Besucher veröffentlicht.' : 'Veröffentlichung zurückgenommen.' }
 }
 
@@ -89,6 +107,7 @@ export async function deleteJournalDay(id: string, _: FormState, values: FormDat
   revalidatePath('/bautagebuch')
   revalidatePath('/galerie')
   revalidatePath('/admin/bautagebuch')
+  revalidatePath('/admin/helfer', 'layout')
   redirect('/admin/bautagebuch')
 }
 

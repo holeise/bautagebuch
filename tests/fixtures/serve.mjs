@@ -66,6 +66,7 @@ await db.query("insert into public.project_public_settings (project_id, name) va
 await db.query('insert into public.project_members (project_id, user_id) values ($1, $2)', [projectId, adminId])
 
 await db.exec(await readFile(new URL('../../supabase/upgrade_phase_4.sql', import.meta.url), 'utf8'))
+await db.exec(await readFile(new URL('../../supabase/upgrade_helfer.sql', import.meta.url), 'utf8'))
 
 function newSession() {
   const expiry = Math.floor(Date.now() / 1000) + 3600
@@ -120,7 +121,7 @@ async function handle(request, response) {
     `, [projectId])
     await db.exec('delete from public.assistant_requests; delete from public.project_weather_settings; delete from public.defects; delete from public.project_tasks;')
     await db.exec(`delete from public.project_documents; delete from public.meetings; delete from public.budget_entries; delete from public.budget_positions;
-      delete from public.budget_settings; delete from public.contacts; delete from public.helper_work; delete from public.helpers; delete from public.helper_visibility;`)
+      delete from public.budget_settings; delete from public.contacts; delete from public.helper_attendance; delete from public.helper_work_archive; delete from public.helper_work; delete from public.helpers; delete from public.helper_visibility;`)
     await db.exec('delete from public.visitor_contributions; delete from public.project_media; delete from public.visitor_invites; delete from public.journal_days;')
     await db.query('delete from public.guest_media')
     await db.exec('delete from public.archive_assets; delete from public.archive_clients; delete from public.archive_settings; delete from public.web_publication;')
@@ -139,15 +140,19 @@ async function handle(request, response) {
   }
 
   if (pathname === '/fixture/visitor' && request.method === 'POST') {
-    const { token, scope = 'project' } = await body()
-    await db.query(`insert into public.visitor_invites (project_id, label, scope, token_hash)
-      values ($1, 'Browsertest', $2, sha256(convert_to($3, 'UTF8')))`, [projectId, scope, token])
+    const { token, scope = 'project', day = null } = await body()
+    await db.query(`insert into public.visitor_invites (project_id, label, scope, token_hash, day_id)
+      values ($1, 'Browsertest', $2, sha256(convert_to($3, 'UTF8')), $4)`, [projectId, scope, token, day])
     return send(204)
   }
 
   if (pathname === '/fixture/verwaltung' && request.method === 'POST') {
     const helper = (await db.query("insert into public.helpers (project_id, name) values ($1, 'Testhelferin') returning id", [projectId])).rows[0].id
     const day = (await db.query("insert into public.journal_days (project_id, title, day_date) values ($1, 'Mauerwerk', '2026-04-04') returning id", [projectId])).rows[0].id
+    await db.query(`insert into public.helper_work_archive
+      (id, project_id, helper_id, day_id, minutes, activity, created_at, helper_name, day_date, day_title, phase, trade)
+      values ($1,$2,$3,$4,135,'Historische Testbuchung',now(),'Testhelferin','2026-04-04','Mauerwerk','','')`,
+    [randomUUID(), projectId, helper, day])
     const contact = (await db.query("insert into public.contacts (project_id, company, phone) values ($1, 'Testfirma', '+49 30 555000') returning id", [projectId])).rows[0].id
     const position = (await db.query("insert into public.budget_positions (project_id, title, planned_cents, contact_id, day_id) values ($1, 'Mauerwerk', 80000, $2, $3) returning id", [projectId, contact, day])).rows[0].id
     const invoice = (await db.query(`insert into public.budget_entries (project_id, position_id, kind, reference, entry_date, due_date, amount_cents)
@@ -349,6 +354,9 @@ async function handle(request, response) {
       '/rest/v1/rpc/record_archive_checksum': [
         'select public.record_archive_checksum($1,$2,$3,$4) as result', ['p_project', 'p_kind', 'p_source', 'p_sha'], true,
       ],
+      '/rest/v1/rpc/read_visitor_day_helpers': ['select * from public.read_visitor_day_helpers($1,$2)', ['p_secret','p_day'], false],
+      '/rest/v1/rpc/save_journal_with_attendance': ['select public.save_journal_with_attendance($1,$2,$3,$4,$5) as result',
+        ['p_project','p_day','p_version','p_draft','p_helpers'], true],
       '/rest/v1/rpc/read_shared_invite': ['select * from public.read_shared_invite($1)', ['p_project'], false],
       '/rest/v1/rpc/manage_shared_invite': ['select public.manage_shared_invite($1,$2,$3,$4::text::bytea) as result', ['p_project','p_operation','p_seed','p_hash'], true],
       '/rest/v1/rpc/visitor_is_shared': ['select public.visitor_is_shared($1) as result', ['p_secret'], true],
@@ -484,11 +492,11 @@ async function handle(request, response) {
     return sendRows(rows)
   }
 
-  if (pathname === '/rest/v1/helper_work' && request.method === 'POST') {
+  if (pathname === '/rest/v1/helpers' && request.method === 'POST') {
     const input = await body()
     const { rows } = await projectQuery(authenticated, (tx) => tx.query(`
-      insert into public.helper_work (project_id, helper_id, day_id, minutes, activity) values ($1, $2, $3, $4, $5) returning id`,
-    [input.project_id, input.helper_id, input.day_id, input.minutes, input.activity]))
+      insert into public.helpers (project_id, name) values ($1,$2) returning id, name, is_active`,
+    [input.project_id, input.name]))
     return sendRows(rows)
   }
 
@@ -524,6 +532,9 @@ async function handle(request, response) {
     '/rest/v1/helpers': 'helpers',
     '/rest/v1/helper_work_report': 'helper_work_report',
     '/rest/v1/helper_work': 'helper_work',
+    '/rest/v1/helper_work_archive': 'helper_work_archive',
+    '/rest/v1/helper_attendance': 'helper_attendance',
+    '/rest/v1/helper_attendance_report': 'helper_attendance_report',
     '/rest/v1/helper_visibility': 'helper_visibility',
     '/rest/v1/contacts': 'contacts',
     '/rest/v1/budget_settings': 'budget_settings',
@@ -544,7 +555,8 @@ async function handle(request, response) {
       clauses.push(key + ' = $' + args.length)
     }
     const { rows } = await projectQuery(authenticated, (tx) => tx.query(
-      `select * from public.${table} where ${clauses.join(' and ')}`, args,
+      `select * from public.${table} where ${clauses.join(' and ')}
+        ${table === 'helper_attendance_report' ? 'order by day_date desc, day_id, helper_id' : ''}`, args,
     ))
     return sendRows(rows)
   }

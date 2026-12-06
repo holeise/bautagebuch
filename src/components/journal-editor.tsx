@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { editDayMedia, listDayMedia } from '@/app/actions/media'
+import type { AttendanceChoices } from '@/lib/helper-fields'
+import { DayHelperSelection } from './day-helper-selection'
 import { PhotoUploader } from './photo-uploader'
 import { changePublication, ensureMobileDraft, saveJournalDraft } from '@/app/actions/journal'
 import type { FormState } from '@/lib/form-state'
@@ -17,8 +19,8 @@ function normalizeBlock({ kind, text, mediaIds }: JournalBlock): JournalBlock {
 
 type DayMedia = Awaited<ReturnType<typeof listDayMedia>>['media']
 
-export function JournalEditor({ id: initialId, initial, initialVersion, publishedVersion: startingPublication, media, attached = [] }: {
-  id: string; initial: JournalDraft; initialVersion: number; publishedVersion: number | null; media: InlineMedia[]; attached?: DayMedia
+export function JournalEditor({ id: initialId, initial, initialVersion, publishedVersion: startingPublication, media, attendance, attached = [] }: {
+  id: string; initial: JournalDraft; initialVersion: number; publishedVersion: number | null; media: InlineMedia[]; attached?: DayMedia; attendance: AttendanceChoices | null
 }) {
   const router = useRouter()
   const [id] = useState(initialId)
@@ -33,14 +35,18 @@ export function JournalEditor({ id: initialId, initial, initialVersion, publishe
     ...initial,
     blocks: initial.blocks.map((block, index) => ({ ...block, key: String(index) })),
   }))
-  const [saved, setSaved] = useState({ snapshot: { ...initial, blocks: initial.blocks.map(normalizeBlock) }, version: initialVersion })
+  const [attendanceLoaded] = useState(attendance !== null)
+  const [helperIds, setHelperIds] = useState(attendance?.selected ?? [])
+  const [saved, setSaved] = useState({
+    snapshot: { ...initial, blocks: initial.blocks.map(normalizeBlock) }, version: initialVersion, helperIds,
+  })
   const [publishedVersion, setPublishedVersion] = useState(startingPublication)
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState<FormState>({})
   const [confirm, setConfirm] = useState(false)
 
   const snapshot = { ...draft, blocks: draft.blocks.map(normalizeBlock) }
-  const dirty = JSON.stringify(snapshot) !== JSON.stringify(saved.snapshot)
+  const dirty = JSON.stringify(snapshot) !== JSON.stringify(saved.snapshot) || helperIds.join() !== saved.helperIds.join()
   const report = draft.blocks.find(({ kind }) => kind === 'text')
   const inlineMedia = [...media, ...files.filter((item) => item.status === 'ready' && !media.some(({ id }) => id === item.id))
     .map((item): InlineMedia => ({
@@ -86,10 +92,10 @@ export function JournalEditor({ id: initialId, initial, initialVersion, publishe
   async function persistDraft() {
     const prepared = await prepareDay()
     if (!prepared.id) return { error: prepared.error }
-    const result = await saveJournalDraft(id, draftVersion.current, snapshot)
+    const result = await saveJournalDraft(id, draftVersion.current, snapshot, attendanceLoaded ? helperIds : undefined)
     if (result.version === undefined) return { error: result.error }
     draftVersion.current = result.version
-    setSaved({ snapshot, version: result.version })
+    setSaved({ snapshot, version: result.version, helperIds })
     return { version: result.version }
   }
 
@@ -172,6 +178,9 @@ export function JournalEditor({ id: initialId, initial, initialVersion, publishe
           : [{ kind: 'text', text, key: crypto.randomUUID() }, ...current.blocks] }))
       }} />
     </label>
+    {attendanceLoaded && attendance ? <DayHelperSelection helpers={attendance.helpers} selected={helperIds}
+      onChange={setHelperIds} published={publishedVersion !== null} /> :
+      <p className="notice" role="status">Die Helferauswahl ist gerade nicht verfügbar. Prüfe das SQL-Upgrade und lade den Bautag neu.</p>}
     <PhotoUploader prepareDay={async () => {
       if (locked.current) return { error: 'Warte, bis der Bautag gespeichert wurde.' }
       if (draftVersion.current > 0) return { id }

@@ -8,7 +8,7 @@ import type { Meeting } from '../meeting-fields'
 import type { ProjectDocument } from '../document-fields'
 import type { BudgetEntry, BudgetPosition, BudgetSummary, BudgetTotals, InvoiceStatus } from '../budget-fields'
 import type { Contact, ContactFields } from '../contact-fields'
-import type { Helper, HelperWork, HelperWorkRow } from '../helper-fields'
+import type { Helper, HelperAttendance, HelperAttendanceRow, HelperWork, HelperWorkRow } from '../helper-fields'
 import type { Annotation } from '../photo-annotations'
 import type { GuestAsset, GuestMime, GuestPreview, GuestPreviewMime, GuestState } from '../guest-media-fields'
 import type { Contribution } from '../contribution-fields'
@@ -81,8 +81,11 @@ export type Database = {
       budget_positions: Table<BudgetPosition, Omit<BudgetPosition, 'id' | 'created_at' | 'project_id'>, Omit<BudgetPosition, 'id' | 'created_at'>>
       budget_entries: Table<BudgetEntry, Pick<BudgetEntry, 'reference' | 'entry_date' | 'due_date' | 'amount_cents'>, Omit<BudgetEntry, 'id' | 'created_at'>>
       contacts: Table<Contact, ContactFields, ContactFields & { project_id: string }>
-      helpers: Table<Helper, Omit<Helper, 'id' | 'project_id' | 'created_at'>, Omit<Helper, 'id' | 'created_at'>>
-      helper_work: Table<HelperWork, Pick<HelperWork, 'minutes' | 'activity'>, Omit<HelperWork, 'id' | 'created_at'>>
+      helpers: Table<Helper, Partial<Omit<Helper, 'id' | 'project_id' | 'created_at'>>, Pick<Helper, 'project_id' | 'name'> &
+        Partial<Pick<Helper, 'contact' | 'notes' | 'skills' | 'portrait_id'>>>
+      helper_work: Table<HelperWork>
+      helper_attendance: Table<HelperAttendance>
+      helper_work_archive: Table<HelperWorkRow & { created_at: string }>
       helper_visibility: Table<{ project_id: string; share_totals: boolean }, { share_totals: boolean }, { project_id: string; share_totals: boolean }>
       guest_media: Table<GuestAsset>
       visitor_contributions: Table<Contribution,
@@ -107,6 +110,7 @@ export type Database = {
     Views: {
       budget_summary: Table<BudgetSummary>
       budget_invoice_status: Table<InvoiceStatus>
+      helper_attendance_report: Table<HelperAttendanceRow>
       helper_work_report: Table<HelperWorkRow>
       guest_gallery: Table<GuestPreview & { day_date: string }>
       approved_guest_media: Table<GuestPreview>
@@ -194,7 +198,10 @@ export type Database = {
       }
       admin_budget_totals: { Args: { p_project: string }; Returns: BudgetTotals[] }
       admin_helper_totals: { Args: { p_project: string }; Returns: { helper_count: number; minutes: number }[] }
-      visitor_helper_totals: { Args: { p_secret: string }; Returns: { helper_count: number; minutes: number }[] }
+      save_journal_with_attendance: { Args: {
+        p_project: string; p_day: string; p_version: number; p_draft: JournalDraft; p_helpers: string[]
+      }; Returns: number | null }
+      read_visitor_day_helpers: { Args: { p_secret: string; p_day: string }; Returns: { name: string }[] }
       read_visitor_photo_annotations: { Args: { p_secret: string; p_ids: string[] }; Returns: { id: string; annotations: Annotation[] }[] }
       read_visitor_media: {
         Args: { p_secret: string; p_day_id: string | null; p_media_id: string | null; p_offset: number; p_limit: number }

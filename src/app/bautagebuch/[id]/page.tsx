@@ -1,4 +1,5 @@
 import { parseAnnotations } from '@/lib/photo-annotations'
+import { readDayHelperChoices } from '@/lib/helper-attendance'
 import { formatDate } from '@/lib/format'
 import { inlineMediaItems } from '@/lib/inline-media'
 import { GuestMediaList } from '@/components/guest-media-list'
@@ -19,7 +20,7 @@ export default async function JournalDayPage({ params }: { params: Promise<{ id:
   const { data, error } = await readDay(access, id)
   if (error) return <p className="notice notice-error" role="alert">Der Bautag konnte nicht geladen werden.</p>
   if (!data) notFound()
-  const [{ data: photos, error: photosError }, { data: stories, error: storiesError }, { data: guestMedia, error: guestMediaError }] = await Promise.all([
+  const [{ data: photos, error: photosError }, { data: stories, error: storiesError }, { data: guestMedia, error: guestMediaError }, { data: helpers }] = await Promise.all([
     readMedia(access, { day: id, limit: 100 }),
     access.kind === 'visitor'
       ? access.client.rpc('read_day_contributions', { p_secret: access.secret, p_day: id }).then(async (result) => {
@@ -35,6 +36,10 @@ export default async function JournalDayPage({ params }: { params: Promise<{ id:
       ? access.client.rpc('read_visitor_guest_media', { p_secret: access.secret, p_day_id: id, p_asset: null })
       : access.kind === 'public' ? readWebGuestMedia(access, id)
         : access.client.from('approved_guest_media').select('id, preview_mime').eq('project_id', access.projectId).eq('day_id', id).limit(100),
+    access.kind === 'visitor' ? access.client.rpc('read_visitor_day_helpers', { p_secret: access.secret, p_day: id })
+      : access.kind === 'public' ? { data: null } : readDayHelperChoices(access, id).then((choices) => ({
+        data: choices?.helpers.filter((helper) => choices.selected.includes(helper.id)) ?? [],
+      })),
   ])
   const markedGuestMedia = access.kind === 'visitor' ? await addGuestAnnotations(access, guestMedia) : guestMedia
   const marks = new Map(markedGuestMedia?.flatMap((item) => 'annotations' in item ? [[item.id, item.annotations] as const] : []))
@@ -52,6 +57,10 @@ export default async function JournalDayPage({ params }: { params: Promise<{ id:
       <img className="max-h-96 w-full object-cover" src={hero} alt={cover?.caption ?? ''} />
     </figure>}
     <JournalContent day={data} media={inlineMediaItems(photos ?? [], markedGuestMedia ?? [])} />
+    {helpers && helpers.length > 0 && <section className="form-panel section-stack">
+      <h2>Heute mit dabei</h2>
+      <ul className="grid gap-1">{helpers.map((helper, index) => <li className="break-words" key={index}>{helper.name}</li>)}</ul>
+    </section>}
     {photosError && <p className="notice notice-error" role="alert">Die Fotos konnten nicht geladen werden.</p>}
     {Boolean(photos?.length) && <section className="section-stack"><h2>Fotos zu diesem Bautag</h2><MediaGallery media={photos ?? []} /></section>}
     {(storiesError || guestMediaError) && <p className="notice notice-error" role="alert">Die Beiträge konnten nicht geladen werden.</p>}

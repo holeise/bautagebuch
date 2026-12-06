@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation'
 import { deleteJournalDay } from '@/app/actions/journal'
 import { ActionForm } from '@/components/action-form'
 import { JournalEditor } from '@/components/journal-editor'
-import { formatMinutes } from '@/lib/helper-fields'
+import { readDayHelperChoices } from '@/lib/helper-attendance'
 import { isUuid } from '@/lib/journal'
 import { requireProjectAdmin } from '@/lib/project'
 
@@ -22,9 +22,9 @@ export default async function EditJournal({ params }: { params: Promise<{ id: st
   if (!result.data) notFound()
   const { title, day_date, summary, phase, trade, weather, work_done, moments, open_issues, next_steps, blocks, version } = result.data
 
-  const [{ media, error: mediaError }, work, tasks, defects, costs, attached] = await Promise.all([
+  const [{ media, error: mediaError }, attendance, tasks, defects, costs, attached] = await Promise.all([
     readAdminInlineMedia(access, id),
-    client.from('helper_work_report').select('helper_id, helper_name, minutes').eq('project_id', projectId).eq('day_id', id).order('helper_name'),
+    readDayHelperChoices(access, id),
     client.from('project_tasks').select('id, title, contact_id').eq('project_id', projectId).eq('day_id', id).order('title'),
     client.from('defects').select('id, title, contact_id').eq('project_id', projectId).eq('day_id', id).order('title'),
     client.from('budget_positions').select('id, title, contact_id').eq('project_id', projectId).eq('day_id', id).order('title'),
@@ -40,21 +40,15 @@ export default async function EditJournal({ params }: { params: Promise<{ id: st
     <h1>Bautag bearbeiten</h1>
     {mediaError && <p className="notice notice-error" role="alert">Die Medienliste konnte nicht geladen werden.</p>}
     <JournalEditor id={id} initial={{ title, day_date, summary, phase, trade, weather, work_done, moments, open_issues, next_steps, blocks }}
-      media={media} attached={attached.media} initialVersion={version} publishedVersion={published.data?.published_version ?? null} />
+      media={media} attached={attached.media} attendance={attendance} initialVersion={version} publishedVersion={published.data?.published_version ?? null} />
     <section className="form-panel section-stack">
       <h2>Verknüpfungen zu diesem Bautag</h2>
       <div className="flex flex-wrap gap-3">
         <Link href={`/admin/bautagebuch/${id}/wetter`} className="button button-secondary">Wetter bearbeiten</Link>
-        <Link href={`/admin/helfer?bautag=${id}`} className="button button-secondary">Arbeitszeiten verwalten</Link>
       </div>
-      {[work, tasks, defects, costs, contactRows].some((item) => item.error) &&
+      {[tasks, defects, costs, contactRows].some((item) => item.error) &&
         <p className="notice notice-error" role="alert">Ein Teil der Verknüpfungen konnte nicht geladen werden.</p>}
       <div className="grid gap-4 sm:grid-cols-2">
-        {Boolean(work.data?.length) && <div>
-          <h3>Arbeitszeiten · {formatMinutes(work.data?.reduce((total, row) => total + row.minutes, 0) ?? 0)}</h3>
-          <ul>{work.data?.map((row) => <li key={row.helper_id}><Link className="text-link" href={`/admin/helfer/${row.helper_id}`}>
-            {row.helper_name}</Link> · {formatMinutes(row.minutes)}</li>)}</ul>
-        </div>}
         {([
           { label: 'Aufgaben', href: 'bauzeitenplan', data: tasks.data },
           { label: 'Mängel', href: 'maengel', data: defects.data },

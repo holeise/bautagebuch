@@ -1,6 +1,5 @@
 import { formatDate } from '@/lib/format'
 import { euro } from '@/lib/budget-fields'
-import { formatMinutes } from '@/lib/helper-fields'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArrowRight, BookOpen, Images, Inbox, Link2, Plus, Settings, UsersRound } from 'lucide-react'
@@ -16,11 +15,10 @@ export default async function AdminOverview({ searchParams }: {
   const { client, projectId } = await requireProjectAdmin()
   const { status } = await searchParams
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date())
-  const [{ data, error }, { count }, { data: bytes }, { data: work }, { data: budget }, { count: overdue }, { count: openTasks }, { data: upcoming }] = await Promise.all([
+  const [{ data, error }, { count }, { data: bytes }, { data: budget }, { count: overdue }, { count: openTasks }, { data: upcoming }] = await Promise.all([
     client.from('project_public_settings').select('name, is_published').eq('project_id', projectId).maybeSingle(),
     client.from('visitor_contributions').select('id', { head: true, count: 'exact' }).eq('project_id', projectId).eq('status', 'pending'),
     client.rpc('project_media_usage', { p_project_id: projectId }),
-    client.rpc('admin_helper_totals', { p_project: projectId }).maybeSingle(),
     client.rpc('admin_budget_totals', { p_project: projectId }).maybeSingle(),
     client.from('defects').select('id', { head: true, count: 'exact' }).eq('project_id', projectId).lt('due_date', today).not('state', 'in', '(fixed,accepted)'),
     client.from('project_tasks').select('id', { head: true, count: 'exact' }).eq('project_id', projectId).neq('state', 'done'),
@@ -67,9 +65,8 @@ export default async function AdminOverview({ searchParams }: {
         </div>
         <div className="form-panel section-stack">
           <span className="tile-icon"><UsersRound size={20} aria-hidden /></span>
-          <h2>Arbeitszeiten</h2>
-          {work && <p>{formatMinutes(work.minutes)} von {work.helper_count} beteiligten Personen</p>}
-          <Link href="/admin/helfer" className="text-link">Helfer und Arbeitszeiten <ArrowRight size={16} aria-hidden /></Link>
+          <h2>Helfer</h2>
+          <Link href="/admin/helfer" className="text-link">Helfertage ansehen <ArrowRight size={16} aria-hidden /></Link>
         </div>
         <div className="form-panel section-stack">
           <span className="tile-icon"><Inbox size={20} aria-hidden /></span>

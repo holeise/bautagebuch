@@ -381,25 +381,21 @@ test('Besucherfotos und Videos bleiben bis zur Freigabe privat und sind nach Wid
   await reader.close()
 })
 
-test('Arbeitszeiten, Firmen und Teilzahlungen bleiben privat und lassen sich exportieren', async ({ request, page, browser, baseURL }) => {
+test('Historische Arbeitszeiten, Firmen und Teilzahlungen bleiben privat und lassen sich exportieren', async ({ request, page, browser, baseURL }) => {
   const seed = await request.post('http://127.0.0.1:3102/fixture/verwaltung')
   expect(seed.ok()).toBe(true)
-  const { helper, day, contact, position, invoice } = await seed.json()
+  const { contact, position, invoice } = await seed.json()
   await login(page)
-  await page.goto('/admin/helfer?bautag=' + day)
-  const form = page.getByRole('heading', { name: 'Arbeitszeit erfassen', exact: true }).locator('..')
-  await form.getByRole('combobox', { name: 'Helfer', exact: true }).selectOption(helper)
-  await form.getByLabel('Stunden', { exact: true }).fill('2')
-  await form.getByLabel('Minuten', { exact: true }).fill('15')
-  await form.getByRole('button', { name: 'Arbeitszeit erfassen' }).click()
-  await expect(page.getByText('Arbeitszeit gespeichert.')).toBeVisible()
-  await expect(page.getByRole('cell', { name: '2 Std. 15 Min.' })).toBeVisible()
-  const csv = await page.request.get('/admin/helfer/export?format=csv')
+  await page.goto('/admin/helfer')
+  await expect(page.getByText('0 Helfertage', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Arbeitszeit erfassen' })).toHaveCount(0)
+  const csv = await page.request.get('/admin/helfer/export?format=csv&historie=1')
   expect(csv.ok()).toBe(true)
-  expect(await csv.text()).toContain('Testhelferin')
-  const pdf = await page.request.get('/admin/helfer/export?format=pdf')
+  expect(await csv.text()).toContain('"135"')
+  expect(await csv.text()).toContain('Historische Testbuchung')
+  const pdf = await page.request.get('/admin/helfer/export?format=pdf&historie=1')
   expect((await pdf.body()).subarray(0, 5).toString()).toBe('%PDF-')
-  const xlsx = await page.request.get('/admin/helfer/export?format=xlsx')
+  const xlsx = await page.request.get('/admin/helfer/export?format=xlsx&historie=1')
   expect(xlsx.ok()).toBe(true)
   expect((await xlsx.body()).subarray(0, 2).toString()).toBe('PK')
 
@@ -805,4 +801,127 @@ test('Casa del Holei: Bautag mit mehreren Fotos, Titelbild und späterem Upload'
   await expect(page.locator('.gallery-thumb')).toHaveCount(3)
   await expect(page.getByRole('link', { name: /Drei Fotos aus dem Rohbau/ })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+})
+
+test('Helfertage von der mobilen Mehrfachauswahl bis zum privaten Konto', async ({ page, browser, baseURL, request }) => {
+  expect((await request.post('http://127.0.0.1:3102/fixture/verwaltung')).ok()).toBe(true)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await login(page)
+  const dayDate = '2026-04-15'
+  const firstName = 'Testhelferin'
+  const secondName = 'Amelie Test'
+
+  async function draft(title: string, date = dayDate) {
+    await page.goto('/admin/bautagebuch/neu')
+    await page.getByLabel('Datum', { exact: true }).fill(date)
+    await page.getByLabel('Titel', { exact: true }).fill(title)
+    await page.getByRole('checkbox', { name: firstName }).check()
+  }
+
+  async function publish() {
+    await page.getByLabel(/Ich habe den Inhalt geprüft/).check()
+    await page.getByRole('button', { name: 'Fassung veröffentlichen' }).click()
+    await expect(page.getByText('Die gespeicherte Fassung ist veröffentlicht.')).toBeVisible()
+  }
+
+  async function helperCount(name: string, count: number) {
+    const card = page.locator('li.form-panel').filter({ has: page.getByRole('heading', { name, exact: true }) })
+    await expect(card).toContainText(count === 1 ? '1 Helfertag' : `${count} Helfertage`)
+  }
+
+  await draft('Helfertag A')
+  const selection = page.getByRole('group', { name: 'Anwesende Helfer' })
+  const touch = await selection.locator('label').filter({ hasText: firstName }).boundingBox()
+  expect(touch?.height).toBeGreaterThanOrEqual(44)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  await selection.getByText('Helferprofil anlegen', { exact: true }).click()
+  await selection.getByRole('textbox', { name: 'Name des neuen Helfers' }).fill(secondName)
+  await selection.getByRole('button', { name: 'Helfer anlegen und auswählen' }).click()
+  await expect(selection.getByRole('checkbox', { name: secondName })).toBeChecked()
+  await page.getByRole('button', { name: 'Als Entwurf speichern' }).click()
+  await expect(page.getByRole('heading', { name: 'Bautag bearbeiten' })).toBeVisible()
+  const firstEditor = new URL(page.url()).pathname
+  const firstDay = firstEditor.split('/').at(-1)
+  await expect(page.getByRole('checkbox', { name: firstName })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: secondName })).toBeChecked()
+
+  await page.goto('/admin/helfer')
+  await helperCount(firstName, 0)
+  await helperCount(secondName, 0)
+  await page.goto(firstEditor)
+  await publish()
+
+  await page.goto('/admin/teilen')
+  await page.getByRole('button', { name: 'Gemeinsamen Link erstellen' }).click()
+  const invite = await page.getByRole('textbox', { name: 'Einladungslink' }).inputValue()
+  const guest = await browser.newPage({ baseURL, ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 } })
+  await guest.goto(invite)
+  await expect(guest).toHaveURL('/')
+  await guest.goto('/bautagebuch/' + firstDay)
+  const presence = guest.locator('section').filter({ has: guest.getByRole('heading', { name: 'Heute mit dabei' }) })
+  await expect(presence.locator('li')).toHaveText([secondName, firstName])
+  await expect(guest.getByText(/Helfertage|Kontaktdaten|Stunden/)).toHaveCount(0)
+  for (const suffix of ['', '&historie=1']) {
+    const denied = await guest.request.get('/admin/helfer/export?format=csv' + suffix, { maxRedirects: 0 })
+    expect(denied.status()).toBe(307)
+  }
+
+  await page.goto(firstEditor)
+  await page.getByRole('checkbox', { name: secondName }).uncheck()
+  await expect(page.getByRole('status')).toContainText('Entwurf gespeichert.')
+  await guest.reload()
+  await expect(presence.locator('li')).toHaveText([firstName])
+  await page.getByRole('checkbox', { name: secondName }).check()
+  await expect(page.getByRole('status')).toContainText('Entwurf gespeichert.')
+  await guest.reload()
+  await expect(presence.locator('li')).toHaveText([secondName, firstName])
+
+  await draft('Helfertag B')
+  await page.getByRole('button', { name: 'Als Entwurf speichern' }).click()
+  await expect(page.getByRole('heading', { name: 'Bautag bearbeiten' })).toBeVisible()
+  const secondEditor = new URL(page.url()).pathname
+  await publish()
+  await page.goto('/admin/helfer')
+  await helperCount(firstName, 1)
+  await helperCount(secondName, 1)
+  const oneDayCsv = await page.request.get('/admin/helfer/export?format=csv')
+  expect(await oneDayCsv.text()).toContain('"Testhelferin";"2026-04-15";')
+  expect((await oneDayCsv.text()).match(/"Testhelferin"/g)).toHaveLength(1)
+
+  await page.goto(secondEditor)
+  await page.getByLabel('Datum', { exact: true }).fill('2026-04-16')
+  await expect(page.getByRole('status')).toContainText('Entwurf gespeichert.')
+  await page.goto('/admin/helfer')
+  await helperCount(firstName, 2)
+  await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText(secondName)
+  await page.getByRole('combobox', { name: 'Sortieren nach' }).selectOption('tage')
+  await page.getByRole('button', { name: 'Sortieren', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText(firstName)
+  await page.getByRole('link', { name: firstName, exact: true }).click()
+  const days = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Einsatztage' }) })
+  await expect(days.locator('time')).toHaveText(['16.04.2026', '15.04.2026'])
+
+  await page.goto(secondEditor)
+  await page.getByRole('button', { name: 'Freigabe zurücknehmen' }).click()
+  await expect(page.getByText('Dieser Bautag ist ein Entwurf.')).toBeVisible()
+  await page.goto('/admin/helfer')
+  await helperCount(firstName, 1)
+  await page.goto(secondEditor)
+  await publish()
+  await page.getByText('Bautag löschen', { exact: true }).click()
+  await page.getByLabel(/Ich möchte diesen Bautag/).check()
+  await page.getByRole('button', { name: 'Endgültig löschen' }).click()
+  await expect(page.getByRole('heading', { name: 'Bautage verwalten' })).toBeVisible()
+  await page.goto('/admin/helfer')
+  await helperCount(firstName, 1)
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(page.getByRole('heading', { name: 'Helferverwaltung' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+  const xlsx = await page.request.get('/admin/helfer/export?format=xlsx')
+  expect((await xlsx.body()).subarray(0, 2).toString()).toBe('PK')
+  const pdf = await page.request.get('/admin/helfer/export?format=pdf')
+  expect((await pdf.body()).subarray(0, 5).toString()).toBe('%PDF-')
+  await guest.close()
 })

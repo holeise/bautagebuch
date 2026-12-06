@@ -11,7 +11,7 @@ const primary = [
   { href: '/admin/teilen', label: 'Teilen & Einladen' },
 ]
 const more = [
-  { href: '/admin/helfer', label: 'Helfer und Arbeitszeiten' },
+  { href: '/admin/helfer', label: 'Helfer' },
   { href: '/admin/budget', label: 'Budget' },
   { href: '/admin/kontakte', label: 'Kontakte' },
   { href: '/admin/besprechungen', label: 'Besprechungen' },

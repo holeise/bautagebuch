@@ -14,15 +14,15 @@ type ProjectTable = Exclude<keyof Database['public']['Tables'],
 
 const portableTables: ProjectTable[] = [
   'project_public_settings', 'project_milestones', 'journal_publications', 'visitor_contributions',
-  'helpers', 'helper_work', 'helper_visibility', 'contacts', 'budget_settings', 'budget_positions', 'budget_entries',
+  'helpers', 'helper_work', 'helper_work_archive', 'helper_attendance', 'helper_visibility', 'contacts', 'budget_settings', 'budget_positions', 'budget_entries',
   'meetings', 'meeting_contacts', 'project_tasks', 'task_dependencies', 'defects', 'defect_history', 'defect_photos', 'day_weather', 'project_weather_settings',
 ]
 const stableOrder: Partial<Record<ProjectTable, string>> = {
   project_public_settings: 'project_id', journal_publications: 'day_id', helper_visibility: 'project_id',
-  budget_settings: 'project_id', meeting_contacts: 'contact_id', defect_photos: 'photo_id', day_weather: 'day_id', project_weather_settings: 'project_id', task_dependencies: 'predecessor_id',
+  helper_attendance: 'day_id', budget_settings: 'project_id', meeting_contacts: 'contact_id', defect_photos: 'photo_id', day_weather: 'day_id', project_weather_settings: 'project_id', task_dependencies: 'predecessor_id',
 }
 const sheetNames: Partial<Record<ProjectTable, string>> = {
-  helpers: 'Helfer', helper_work: 'Arbeitszeiten', contacts: 'Kontakte', budget_positions: 'Budgetpositionen',
+  helpers: 'Helfer', helper_work: 'Arbeitszeiten', helper_work_archive: 'Historische Arbeitszeiten', helper_attendance: 'Bautag-Anwesenheiten', contacts: 'Kontakte', budget_positions: 'Budgetpositionen',
   budget_entries: 'Buchungen', meetings: 'Besprechungen', project_tasks: 'Bauzeitenplan', task_dependencies: 'Aufgabenabhängigkeiten', defects: 'Mängel', day_weather: 'Wetter',
 }
 
@@ -48,9 +48,14 @@ export async function readProjectArchive({ client, projectId }: Admin) {
       .eq('project_id', projectId).order('id').range(from, to)),
     Promise.all(portableTables.map(async (table) => ({
       table,
-      rows: await collectRows((from, to) => {
-        const query = client.from(table).select('*').eq('project_id', projectId).order(stableOrder[table] ?? 'id')
-        return (table === 'task_dependencies' ? query.order('task_id') : query).range(from, to)
+      rows: await collectRows(async (from, to) => {
+        let query = client.from(table).select('*').eq('project_id', projectId).order(stableOrder[table] ?? 'id')
+        if (table === 'task_dependencies') query = query.order('task_id')
+        if (table === 'helper_attendance') query = query.order('helper_id')
+        const result = await query.range(from, to)
+        if ((table === 'helper_attendance' || table === 'helper_work_archive') &&
+            (result.error?.code === 'PGRST205' || result.error?.code === '42P01')) return { data: [], error: null }
+        return result
       }),
     }))),
   ])
@@ -93,6 +98,7 @@ export function archiveWorkbook(data: ProjectArchive): ExportTable[] {
       data.publishedIds.has(row.id) ? 'Veröffentlicht' : 'Entwurf', row.blocks.map((block) => block.text).join('\n'), row.open_issues, row.next_steps]),
   }]
   for (const [table, rows] of data.records) {
+    if (table === 'helper_work' && data.records.get('helper_work_archive')?.length) continue
     const name = sheetNames[table]
     if (!name) continue
     const keys = [...new Set(rows.flatMap((row) => Object.keys(row)))].filter((field) => field !== 'project_id')
