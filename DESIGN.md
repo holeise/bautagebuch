@@ -22,3 +22,8 @@ Die obere Navigation zeigt bis einschließlich 720 px ein aufklappbares Menü. E
 Leerzustände benennen den fehlenden Inhalt. Kennzahlen basieren auf gespeicherten freigegebenen Daten. Ein explizit gesetzter Fortschritt von 0 % wird als solcher angezeigt. Asynchrone Formulare zeigen Lade- und Rückmeldestatus. Texte und Fehlermeldungen bleiben in deutscher Sprache. Datumsangaben werden mit `de-DE` und Zeitzone Europe/Berlin formatiert.
 
 Axe überprüft die Einstiegsrouten auf automatisiert erkennbare WCAG-A/AA-Verstöße. Das Test-Setup prüft Layoutbreiten und Tastaturinteraktionen in Chromium. Reale Geräte und Safari gehören zur manuellen Abnahme.
+
+
+## Fortsetzung
+
+Der Besucherbereich führt Bildgalerien, Bautag, Gastbeiträge und Medienblöcke über die vorhandenen Warm-&-Home-Flächen zusammen. Die Verwaltung gruppiert Bautagebuch, Bauverwaltung und Projekt. Native Datei-, Foto- und Kameraauswahl, Statusmeldungen und Freigabeaktionen unterstützen die Touch-Bedienung. Zeichenflächen verwenden Pointer Events und bieten zusätzlich die individuelle Bearbeitung vorhandener Striche. Die Installation in Safari ist unter `/installieren` beschrieben. Der Service Worker zeigt bei fehlender Verbindung einen neutralen Hinweis.

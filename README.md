@@ -2,7 +2,7 @@
 
 Unser Zuhause. Unsere Geschichte.
 
-Der Entwicklungsbranch für Version 2.0 führt private Besucherzugänge ein. Den Stand je Modul dokumentiert [CODEX_PHASE_02.md](CODEX_PHASE_02.md). Das Lastenheft steht in [PROJECT.md](PROJECT.md).
+Der Entwicklungsbranch für Version 2.0 enthält private Besucherzugänge, Gastmedien und Bauverwaltung. Den Stand je Modul dokumentiert [CODEX_PHASE_02.md](CODEX_PHASE_02.md). Das Lastenheft steht in [PROJECT.md](PROJECT.md).
 
 ## Lokal starten
 
@@ -19,7 +19,7 @@ Die App läuft unter `http://localhost:3000`. Kopiere für die Anbindung `.env.e
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Projekt-URL aus Supabase |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Öffentlicher Publishable Key, alternativ kompatibler Legacy-Anon-Key |
-| `SUPABASE_SERVICE_ROLE_KEY` | Serverseitiger Supabase-Service-Role-Key. Erforderlich für neue Admin-Einladungen per E-Mail und Besucher-Fotovorschauen. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Serverseitiger Supabase-Service-Role-Key. Für Auth-Einladungen und die eng begrenzte Verarbeitung sowie Auslieferung privater Medien. |
 | `APP_ORIGIN` | Feste App-Origin pro Umgebung, ohne Pfad. Für lokale Entwicklung beispielsweise `http://localhost:3000`. Erforderlich für E-Mail-Links und private Einladungslinks. |
 
 ## Supabase einrichten
@@ -92,4 +92,15 @@ PLAYWRIGHT_WEBKIT=1 npm run test:browser -- --project=regression-webkit
 
 Der lokale Testdienst prüft die Anwendungslogik. Die [Datenbank-Testmatrix](DATABASE.md) beschreibt die Abnahme von Auth, Mail und Data API mit einer isolierten Supabase-Instanz. Prüfe iPhone und iPad zusätzlich mit Safari auf realen Geräten.
 
-[Zwischenbericht und iPad-Abnahme](PHASE_02_BERICHT.md) · [Sicherheit](SECURITY.md) · [Design und Zustände](DESIGN.md) · [Datenbank und Rückrollen](DATABASE.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
+[Aktueller Entwicklungsbericht und iPad-Abnahme](PHASE_02_FORTSETZUNG.md) · [Sicherheit](SECURITY.md) · [Design und Zustände](DESIGN.md) · [Datenbank und Rückrollen](DATABASE.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
+
+
+## Gastmedien, PWA und Sicherung
+
+Gastmedien werden mit signierter, objektgebundener Berechtigung direkt in Supabase geladen. Die Prüfung erstellt WebP- und MP4-Vorschauen. `npm ci` installiert dafür die gebündelte FFmpeg-Version. Unter einer selbst betriebenen Laufzeit kann `FFMPEG_BIN` auf eine gepflegte lokale Installation zeigen. Der Produktionsbetrieb braucht eine isolierte Geräte- und Storage-Abnahme.
+
+Prüfe die privaten Buckets `house-originals`, `house-previews`, `house-guest-originals`, `house-guest-previews` und `house-documents`. Unter **Medieneingang → Abgebrochene Uploads bereinigen** lassen sich abgelaufene, nicht eingereichte Dateien entfernen. Für optionalen zeitgesteuerten Betrieb akzeptiert `GET /api/wartung/gastmedien` die exakte Autorisierung `Authorization: Bearer <CRON_SECRET>`. Setze ein eigenes zufälliges Geheimnis mit mindestens 32 Zeichen. Plane den Aufruf erst nach isolierter Prüfung ein. Der Branch richtet keinen externen Scheduler ein.
+
+Die App lässt sich über `/installieren` zum iOS-Home-Bildschirm hinzufügen. Der Service Worker hält private Inhalte aus dem Offline-Cache heraus.
+
+[Backup und Wiederherstellung](BACKUP.md) · [Optionale Wetter- und KI-Dienste](PHASE_02_FORTSETZUNG.md#optionale-dienste)

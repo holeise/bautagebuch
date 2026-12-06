@@ -5,12 +5,12 @@
 | Rolle | Zugriff |
 | --- | --- |
 | Ohne Sitzung | Neutraler Zugangshinweis, Admin-Anmeldung und Datenschutzseite |
-| Projekt-Einladung | Freigegebene Projektdaten, Bautage, Fotos und geprüfte Texte; eigene Textbeiträge |
-| Einzelner Bautag | Freigegebener Bautag und zugehörige freigegebene Fotos und Texte; eigener Textbeitrag |
-| Upload-Einladung | Textbeitrag mit freiem Datum, ohne Leserechte |
+| Projekt-Einladung | Freigegebene Projektdaten, Bautage, Fotos und geprüfte Texte; eigene Text-, Foto- und Videobeiträge |
+| Einzelner Bautag | Freigegebener Bautag und zugehörige freigegebene Fotos und Texte; eigene Text-, Foto- und Videobeiträge |
+| Upload-Einladung | Beitrag mit freiem Datum, ohne Leserechte |
 | Bestätigter Projektadmin | Projektverwaltung, Einladungen und Originalfotos des eigenen Projekts |
 
-Jede Admin-Abfrage prüft die Supabase-Sitzung und Projektmitgliedschaft. Projektfremde UUIDs gewähren keinen Zugriff. RLS und zusammengesetzte Fremdschlüssel sichern die Projektgrenzen auf Datenbankebene. Supabase erhält keine anonymen Leserechte auf alte Projektdaten. Visitor-RPCs verwenden nur explizite Spalten und einen gültigen Sitzungsschlüssel. Die Projektion von Bautagen enthält weder interne offene Punkte noch nächste Schritte. Veröffentlichungen sind Kopien der geprüften Version. Der Medieneingang liefert Besuchern ausschließlich freigegebene Texte. Namen aus den Namensfeldern bleiben intern.
+Jede Admin-Abfrage prüft die Supabase-Sitzung und Projektmitgliedschaft. Projektfremde UUIDs gewähren keinen Zugriff. RLS und zusammengesetzte Fremdschlüssel sichern die Projektgrenzen auf Datenbankebene. Supabase erhält keine anonymen Leserechte auf alte Projektdaten. Visitor-RPCs verwenden nur explizite Spalten und einen gültigen Sitzungsschlüssel. Die Projektion von Bautagen enthält weder interne offene Punkte noch nächste Schritte. Veröffentlichungen sind Kopien der geprüften Version. Der Medieneingang liefert Besuchern ausschließlich freigegebene Texte und geprüfte Web-Vorschauen. Namen aus den Namensfeldern bleiben intern.
 
 ## Sitzungen und Einladungslinks
 
@@ -23,10 +23,22 @@ Jede Admin-Abfrage prüft die Supabase-Sitzung und Projektmitgliedschaft. Projek
 
 ## Fotos
 
-Originale und Vorschauen liegen in privaten Storage-Buckets. Der Browser lädt Originale direkt mit einem objektgebundenen Storage-Upload-Link hoch. Der Server prüft Dateigröße und decodierbares Bildformat und rendert eine separate WebP-Datei ohne übernommene EXIF-Metadaten. Nicht decodierbare HEIC-Originale können beim erkannten Format privat erhalten bleiben und erhalten keine Besucherfreigabe. Die App reicht für Besucher ausschließlich skalierte WebP-Bilder nach Autorisierung und ohne dauerhaft nutzbare Storage-URL weiter. Der serverseitige Dienstschlüssel signiert zu diesem Zweck nur den berechtigten Vorschaupfad. Seine weitere Verwendung beschränkt sich auf die bestehenden Supabase-Auth-Einladungen. Projektadmins können geprüfte Originale über 30 Sekunden gültige Downloadlinks laden.
+Originale und Vorschauen liegen in privaten Storage-Buckets. Der Browser lädt Originale direkt mit einem objektgebundenen Storage-Upload-Link hoch. Der Server prüft Dateigröße und decodierbares Bildformat und rendert eine separate WebP-Datei ohne übernommene EXIF-Metadaten. Nicht decodierbare HEIC-Originale können beim erkannten Format privat erhalten bleiben und erhalten keine Besucherfreigabe. Die App reicht für Besucher ausschließlich skalierte WebP-Bilder nach Autorisierung und ohne dauerhaft nutzbare Storage-URL weiter. Der serverseitige Dienstschlüssel wird nach Autorisierung für objektgebundene Fotovorschauen, eng begrenzte Gastmedienoperationen und Auth-Einladungen verwendet. Projektadmins können geprüfte Originale über 30 Sekunden gültige Downloadlinks laden.
 
-Der Produktivbetrieb braucht eine isolierte Prüfung der Storage-Policies, Testdateien mit GPS-Daten und Checks für Größenlimits und unvollständige Uploads. Offene Arbeit umfasst Dateiquarantäne für Gastbeiträge, Video, projektweite Quoten und Bereinigung abgebrochener Uploads.
+Der Produktivbetrieb braucht eine isolierte Prüfung der Storage-Policies, Testdateien mit GPS-Daten und Checks für Größenlimits und unvollständige Uploads. Die technischen Grenzen der implementierten Quarantäne und Aufbereitung stehen im folgenden Abschnitt.
 
 ## Betrieb und Datenschutz
 
 Teile Preview-Links ausschließlich mit Testdaten. Deaktiviere öffentliche Auth-Registrierung. Prüfe Mailzustellung, Admin-Rollen und Widerruf über zwei unabhängige Browserprofile. Ergänze vor produktivem Betrieb die anwendbaren Datenschutzinformationen einschließlich Verantwortlichem, Kontakt, Aufbewahrung, Empfängern und Betroffenenrechten. Dokumentiere Einwilligungen bei personenbezogenen Veröffentlichungen.
+
+## Fortsetzung · Quarantäne und Verwaltung
+
+Gastreservierungen sind an Einladung, Besuchersitzung und Beitrags-ID gebunden. Neue signierte PUT-Berechtigungen können nur in den ersten 45 Minuten einer Reservierung ausgestellt werden. Supabase lässt bereits ausgestellte Upload-Berechtigungen bis zu deren Ablauf gelten. Der Widerruf sperrt neue Berechtigungen, Verarbeitung, Einreichung und Besucherausgabe sofort für Folgeanfragen. Ein verspäteter Upload kann höchstens im privaten Quarantäneobjekt landen. Die Bereinigung beginnt frühestens vier Stunden nach Reservierung, um laufende bzw. noch signierte PUTs auslaufen zu lassen.
+
+Der Storage-Bucket akzeptiert Dateien bis 40 MiB. Fotos werden bei 12 MiB, Videos bei 40 MiB begrenzt. Je Beitrag gelten zehn Dateien und 120 MiB erklärtes Gesamtvolumen. Je Einladung sind 40 Reservierungen in 24 Stunden und zwölf Einreichungen pro Stunde möglich. Offene Reservierungen werden beim 600-MiB-Kontingent der Gastmedien mit dem maximalen Objektvolumen gerechnet. Zuordnungen, Typ, Bytezahl, Vorschauerzeugung und Adminfreigabe werden getrennt geprüft. Der Wartungsprozess entfernt abgelaufene Dateien ohne Beitrag mit einer zeitbegrenzten Datenbanksperre.
+
+Videos werden als MP4 mit maximal 60 Sekunden Vorschau, ohne übernommene Quellmetadaten und ohne Daten-/Untertitelspuren ausgegeben. Die Videoverarbeitung begrenzt Dauer, Auflösung, Ausgabegröße und erlaubte Eingabeprotokolle. Gepflegte FFmpeg-Versionen und die Funktion auf dem gewählten Host gehören zur Betriebsabnahme. Keiner der Besucherpfade liefert Originaldateien. Einzelzugänge können nur dem jeweiligen Bautag und dessen freigegebenen Medien folgen. Upload-only kann Beiträge einreichen und erhält keine Leserechte.
+
+Helferprofile und Arbeitsbuchungen, Kontakte, Budget, Besprechungen, Aufgaben, Mängel, Wetterstandort und Exportdaten sind auf Projektadmins beschränkt. Besuchern werden ausschließlich freiwillig freigegebene aggregierte Stunden und Meilensteine projiziert. Der Export filtert Einladungs- und Sitzungsgeheimnisse aus. Ein SQL-Betriebsbackup kann dagegen vertrauliche Auth- und Konfigurationsdaten enthalten und muss entsprechend geschützt werden. Die PWA speichert keine private Antwort über die Cache API.
+
+Die optionale KI benötigt einen ausdrücklich aktivierten, selbst betriebenen Anbieter und eine Bestätigung bei jeder Übermittlung. In der Datenbank werden nur Zeitstempel zur Kontingentierung gespeichert. Ergebnisse sind editierbare Entwürfe. Der Projektstandort bleibt privat. Bei bestätigtem Wetterabruf werden nur das Datum und gerundete Koordinaten an Open-Meteo weitergegeben.

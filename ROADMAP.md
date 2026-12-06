@@ -14,3 +14,6 @@
 | H | Wetter und optionale KI |
 | I | Export, Backup, Archiv und PWA |
 | J | Sicherheit, Bedienbarkeit, Tests und Dokumentation |
+
+
+Der Fortsetzungsstand liefert Funktionen in sämtlichen Modulen. Der [Entwicklungsbericht](PHASE_02_FORTSETZUNG.md) hält fachliche Restarbeiten und noch nicht ausgeführte Abnahmen fest. Die [Implementierungscheckliste](CODEX_PHASE_02.md) trennt diese Punkte von den vorhandenen Funktionen.

@@ -45,3 +45,8 @@ Gruppierte Admin-Navigation für iPad und iPhone, Schnellzugriffe sowie tatsäch
 ## Sicherheit, Abnahme und Veröffentlichung
 Projektbezogene UUIDs, Fremdschlüssel, Indizes, Constraints, RLS, minimale Grants, sichere Cookies und Storage-Policies. Serverseitige Authentisierung, Autorisierung, CSRF- und XSS-Schutz, Eingabeprüfung und begrenzte privilegierte Operationen. Dateityp- und Größenlimits, Metadatenbereinigung, kurzlebige Medienzugriffe, keine vertraulichen Logs. Datenschutzinformationen und Hinweise zur Veröffentlichung personenbezogener Inhalte.
 Additive Migrationen, getrennte Preview-Datenbank, bestehender Phase-1-Stand bleibt als Rückfallmöglichkeit erhalten. Kein Merge oder produktiver Rollout ohne Freigabe. Lokal und in einer isolierten Datenbank testen. Chromium, WebKit und reale iPad-/iPhone-Tests nach Verfügbarkeit dokumentieren. Weitere Anforderungen an Durchführung und Abnahme stehen in [CODEX_PHASE_02.md](CODEX_PHASE_02.md).
+
+
+## Entwicklungs- und Abnahmestand
+
+Der Vollumfang bleibt verbindlich. Der Stand der Umsetzung und die verbleibenden Arbeiten stehen in der [Implementierungscheckliste](CODEX_PHASE_02.md) und im [aktuellen Entwicklungsbericht](PHASE_02_FORTSETZUNG.md). Preview und Wiederherstellung verwenden isolierte Testdaten und getrennte Storage-Buckets.

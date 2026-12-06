@@ -43,3 +43,23 @@ Originale und WebP-Vorschauen belegen gemeinsam Speicher. Die Anzeige summiert d
 ## Rückrollen
 
 Bei einem Anwendungsfehler zuerst auf einen vorherigen App-Stand zurückgehen und die Migration beibehalten. Phase 1 ist additiv. Bei einem Datenschutzproblem können Projektadmins die betroffenen Besucherzugänge sofort widerrufen. Die Phase-1-App verwendet einen inzwischen gesperrten Projekt-RPC. Ein Rückwechsel der App allein öffnet die alte öffentliche Übersicht daher nicht. Behalte bei einem Rollback den Entzug der anonymen Berechtigungen bei. Vor Rücknahme der Migration Daten exportieren und den Wiederherstellungsweg in einer separaten Instanz prüfen. Eine vollständige Rücknahme entfernt nach abhängigen Policies und RPCs die Phase-1-Tabellen in Fremdschlüsselreihenfolge und löscht deren Daten. Supabase-Auth-Konten sind separat zu prüfen. Für Produktionsrücknahmen eine eigene geprüfte Folgemigration vorsehen.
+
+## Fortsetzung ab Migration 006
+
+| Migration | Daten und Berechtigungen |
+| --- | --- |
+| `00600_guest_media` | `guest_media`, private Quarantäne und getrennte Vorschauen. Reservierung und Dateiprüfung an den Sitzungsdigest gebunden. Einreichung und Zuordnung atomar. Abgelaufene, nicht zugeordnete Dateien können geleast und bereinigt werden. |
+| `00700_inline_media` | Erweiterte Editorblöcke. Der Veröffentlichungstrigger prüft Freigabe, Projekt, Bautag und Dateityp je Referenz. |
+| `00800_photo_annotations` | Vektormarkierungen auf Projektfotos. Besucherausgabe verlangt weiterhin Foto- und Bautagsfreigabe. |
+| `00900_helpers` | Helfer, Arbeitsminuten, profilbezogene Zuordnung und optional sichtbare Summen. Eindeutigkeit pro Helfer und Bautag. |
+| `01000_contacts` | Projektbezogene Firmenkartei. |
+| `01100_budget` | Positionen, Cent-Buchungen und Rechnungsstatus. Für Zahlungen werden Elternrechnung und vorhandene Zahlungen transaktional geprüft. |
+| `01200_documents` | Private Belege und Kontaktdokumente mit projektbezogenen Fremdschlüsseln. |
+| `01300_meetings_and_schedule` | Besprechungen, editierbare Striche, Anhänge und Audio. Aufgaben, Vorgänger und Freigabe einzelner Meilensteine. |
+| `01400_defects` | Mängel, unveränderbarer Statusverlauf aus Anwendungssicht sowie private Vorher-/Nachher-Bilder. |
+| `01500_weather_and_assistant` | Private Koordinaten, versioniert gespeicherte Wetterwerte und serverseitiges Assistenzkontingent. |
+| `01600_gallery_and_storage_usage` | Galerie freigegebener Gastmedien und projektbezogener Platzbedarf für Medien und Dokumente. |
+
+Die bestehende Testmatrix ist um Gastfoto, Gastvideo, nicht genehmigte Original- und Vorschau-URLs, Sitzungswiderruf während einer Wiedergabe, Teilzahlungen, Fremdschlüssel, Mängelfoto-Freigabe, Datenexport und PWA ergänzt. Die konkreten Prüfabläufe für die isolierte Instanz stehen im [Entwicklungsbericht](PHASE_02_FORTSETZUNG.md).
+
+[Konzept für Backup und Wiederherstellung](BACKUP.md)

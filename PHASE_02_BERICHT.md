@@ -1,4 +1,6 @@
-# Unser Hausbau 2.0 · Entwicklungszwischenstand
+# Unser Hausbau 2.0 · Erster Entwicklungszwischenstand
+
+Für den aktuellen Stand gilt der [Entwicklungsbericht der Fortsetzung](PHASE_02_FORTSETZUNG.md).
 
 Ausgangsbasis ist der getestete Phase-1-Commit `5d9662f` auf `phase-1`. Der Entwicklungsstand liegt auf `phase-2-full`. Der Zwischenstand umfasst die private Zugangsschicht, ein textbasiertes Bautagebuch, Fotoverwaltung für Admins und Textbeiträge ohne Benutzerkonto. Der Gesamtauftrag bleibt offen. Produktionsanwendung und Produktionsdatenbank wurden in diesem Durchlauf nicht verändert.
 
