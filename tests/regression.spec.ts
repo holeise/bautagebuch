@@ -609,3 +609,27 @@ test('Admins laden ein MP4 direkt hoch und können die erzeugte Online-Version m
   expect(response.headers()['content-type']).toBe('video/mp4')
   expect((await response.body()).toString('ascii', 4, 8)).toBe('ftyp')
 })
+
+test('die Startseite bleibt privat und die angemeldete Projektverwaltung führt zu den neuen Modulen', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Privates Bautagebuch' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Projektstand' })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Projektverwaltung' })).toHaveCount(0)
+  await page.goto('/admin/icloud')
+  await expect(page).toHaveURL('/login?status=required')
+  await expect(page.getByRole('heading', { name: 'iCloud & Speicher' })).toHaveCount(0)
+
+  await login(page)
+  const navigation = page.getByRole('navigation', { name: 'Projektverwaltung' })
+  for (const [label, href] of [
+    ['Übersicht', '/admin'], ['Bautagebuch', '/admin/bautagebuch'], ['Medieneingang', '/admin/medieneingang'],
+    ['Budget', '/admin/budget'], ['Bauzeitenplan', '/admin/bauzeitenplan'], ['Besprechungen', '/admin/besprechungen'],
+    ['Mängel', '/admin/maengel'], ['Online-Veröffentlichung', '/admin/veroeffentlichung'], ['iCloud & Speicher', '/admin/icloud'],
+  ]) {
+    await expect(navigation.getByRole('link', { name: label, exact: true })).toHaveAttribute('href', href)
+  }
+
+  await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link', { name: 'Übersicht' }).click()
+  await expect(page.getByRole('heading', { name: 'Projektstand' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Privates Bautagebuch' })).toHaveCount(0)
+})
