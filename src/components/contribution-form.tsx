@@ -186,7 +186,8 @@ export function ContributionForm({ days, selected, batch, action, shared = false
           choose(event.target.files); event.target.value = ''
         }} />
       </label>}
-      <p className="text-sm text-muted">Bis zu zehn Dateien und 120 MiB pro Beitrag. Fotos, PDF und Audio bis 12 MiB, MP4/MOV bis 40 MiB. Bei längeren Videos zeigt die Web-Vorschau die erste Minute. Das Original bleibt privat erhalten.</p>
+      <p className="text-sm text-muted">{shared ? 'Bis zu zehn Dateien (120 MiB insgesamt). Fotos bis 12 MiB, MP4/MOV bis 40 MiB.'
+        : 'Bis zu zehn Dateien und 120 MiB pro Beitrag. Fotos, PDF und Audio bis 12 MiB, MP4/MOV bis 40 MiB. Bei längeren Videos zeigt die Web-Vorschau die erste Minute. Das Original bleibt privat erhalten.'}</p>
       {selectionError && <p className="notice notice-error break-words" role="alert">{selectionError}</p>}
       {selection.length > 0 && <ul className="section-stack">
         {selection.map((item) => <li key={item.id} className="panel section-stack p-3 break-words">

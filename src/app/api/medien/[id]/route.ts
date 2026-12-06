@@ -1,4 +1,4 @@
-import sharp from 'sharp'
+import { privateThumbnail } from '@/lib/private-thumbnail'
 import { isUuid } from '@/lib/journal'
 import { getProjectAdmin } from '@/lib/project'
 import { getVisitor } from '@/lib/visitor'
@@ -48,14 +48,5 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return streamPrivateMedia(request, signedUrl, mime)
   }
 
-  try {
-    const source = await fetch(signedUrl, { cache: 'no-store', redirect: 'error', signal: request.signal })
-    if (!source.ok || !source.body) return missing()
-    const thumbnail = await sharp(Buffer.from(await source.arrayBuffer()), { limitInputPixels: 3_240_000 })
-      .resize({ width: 640, height: 640, fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 75 }).toBuffer()
-    return new Response(new Uint8Array(thumbnail), { headers: { ...headers, 'Content-Type': mime } })
-  } catch {
-    return missing()
-  }
+  return privateThumbnail(request, signedUrl)
 }

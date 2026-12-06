@@ -5,6 +5,21 @@ alter table public.project_media
   add column day_cover_requested boolean not null default false;
 grant insert (share_with_day) on public.project_media to authenticated;
 
+-- A media move or a deleted day never carries its publication intent to another day.
+create function public.reset_day_media_selection() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if old.day_id is not null and old.day_id is distinct from new.day_id then
+    new.share_with_day := false;
+    new.day_cover_requested := false;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.reset_day_media_selection() from public, anon, authenticated;
+create trigger reset_day_media_selection before update of day_id on public.project_media
+  for each row execute function public.reset_day_media_selection();
+
 create function public.ensure_mobile_draft(p_project uuid, p_day uuid, p_date date, p_title text)
 returns integer language plpgsql security definer set search_path = '' as $$
 begin
@@ -89,7 +104,10 @@ begin
       where project_id = p_project and id = cover;
   end if;
   -- Inline-media checks run against the same transaction. An error rolls back every release.
-  return public.change_journal_publication(p_project, p_day, p_version, true);
+  if not public.change_journal_publication(p_project, p_day, p_version, true) then
+    raise exception using errcode = '40001', message = 'Journal publication changed';
+  end if;
+  return true;
 end;
 $$;
 

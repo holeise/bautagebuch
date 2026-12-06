@@ -221,48 +221,48 @@ export function JournalEditor({ id: initialId, initial, initialVersion, publishe
           </label>
         })}
       </div>
-    {draft.blocks.map((block, index) => (
-      <fieldset key={block.key} className="panel section-stack p-4">
-        <legend className="px-2">{blockLabels[block.kind]} {index + 1}</legend>
-        {isMediaBlock(block.kind) && <>
-          <fieldset className="section-stack">
-            <legend>Medien zum Bautag</legend>
-            {inlineMedia.filter((item) => block.kind === 'video' ? (item.kind === 'guest-video' || item.kind === 'video') : (item.kind !== 'guest-video' && item.kind !== 'video'))
-              .map((item) => <label key={item.id} className="check-field">
-                <input type={block.kind === 'gallery' ? 'checkbox' : 'radio'} name={block.key}
-                  checked={block.mediaIds?.includes(item.id) ?? false}
-                  onChange={(event) => {
-                    const current = block.mediaIds ?? []
-                    const mediaIds = block.kind !== 'gallery' ? [item.id] : event.target.checked
-                      ? [...current, item.id].slice(0, 12) : current.filter((id) => id !== item.id)
-                    setDraft({ ...draft, blocks: draft.blocks.map((entry) => entry.key === block.key ? { ...entry, mediaIds } : entry) })
-                  }} />
-                <span>{item.caption}{!item.shared && ' · Noch privat'}</span>
-              </label>)}
-          </fieldset>
-          <p className="text-sm text-muted">Für Medienblöcke stehen die Dateien dieses Bautags und freigegebene Besucherbeiträge zur Auswahl.</p>
-        </>}
-        <label className="field">{isMediaBlock(block.kind) ? 'Bild- oder Videounterschrift' : 'Inhalt'}
-          <textarea maxLength={4000} rows={3} value={block.text}
-            onChange={(event) => setDraft({
-              ...draft, blocks: draft.blocks.map((item) => item.key === block.key ? { ...item, text: event.target.value } : item),
-            })} />
-        </label>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="button button-secondary" disabled={index === 0} onClick={() => moveBlock(index, index - 1)}>Nach oben</button>
-          <button type="button" className="button button-secondary" disabled={index === draft.blocks.length - 1} onClick={() => moveBlock(index, index + 1)}>Nach unten</button>
-          <button type="button" className="button button-secondary" onClick={() => setDraft({ ...draft, blocks: draft.blocks.filter((item) => item.key !== block.key) })}>Block entfernen</button>
-        </div>
-      </fieldset>
-    ))}
-    <div className="flex flex-wrap gap-2">
-      {Object.entries(blockLabels).map(([kind, label]) => (
-        <button key={kind} type="button" className="button button-secondary" disabled={draft.blocks.length >= 60}
-          onClick={() => setDraft({ ...draft, blocks: [...draft.blocks, { ...normalizeBlock({ kind: kind as JournalBlock['kind'], text: '' }), key: crypto.randomUUID() }] })}>
-          {label} hinzufügen
-        </button>
+      {draft.blocks.map((block, index) => (
+        <fieldset key={block.key} className="panel section-stack p-4">
+          <legend className="px-2">{blockLabels[block.kind]} {index + 1}</legend>
+          {isMediaBlock(block.kind) && <>
+            <fieldset className="section-stack">
+              <legend>Medien zum Bautag</legend>
+              {inlineMedia.filter((item) => block.kind === 'video' ? (item.kind === 'guest-video' || item.kind === 'video') : (item.kind !== 'guest-video' && item.kind !== 'video'))
+                .map((item) => <label key={item.id} className="check-field">
+                  <input type={block.kind === 'gallery' ? 'checkbox' : 'radio'} name={block.key}
+                    checked={block.mediaIds?.includes(item.id) ?? false}
+                    onChange={(event) => {
+                      const current = block.mediaIds ?? []
+                      const mediaIds = block.kind !== 'gallery' ? [item.id] : event.target.checked
+                        ? [...current, item.id].slice(0, 12) : current.filter((id) => id !== item.id)
+                      setDraft({ ...draft, blocks: draft.blocks.map((entry) => entry.key === block.key ? { ...entry, mediaIds } : entry) })
+                    }} />
+                  <span>{item.caption}{!item.shared && ' · Noch privat'}</span>
+                </label>)}
+            </fieldset>
+            <p className="text-sm text-muted">Für Medienblöcke stehen die Dateien dieses Bautags und freigegebene Besucherbeiträge zur Auswahl.</p>
+          </>}
+          <label className="field">{isMediaBlock(block.kind) ? 'Bild- oder Videounterschrift' : 'Inhalt'}
+            <textarea maxLength={4000} rows={3} value={block.text}
+              onChange={(event) => setDraft({
+                ...draft, blocks: draft.blocks.map((item) => item.key === block.key ? { ...item, text: event.target.value } : item),
+              })} />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="button button-secondary" disabled={index === 0} onClick={() => moveBlock(index, index - 1)}>Nach oben</button>
+            <button type="button" className="button button-secondary" disabled={index === draft.blocks.length - 1} onClick={() => moveBlock(index, index + 1)}>Nach unten</button>
+            <button type="button" className="button button-secondary" onClick={() => setDraft({ ...draft, blocks: draft.blocks.filter((item) => item.key !== block.key) })}>Block entfernen</button>
+          </div>
+        </fieldset>
       ))}
-    </div>
+      <div className="flex flex-wrap gap-2">
+        {Object.entries(blockLabels).map(([kind, label]) => (
+          <button key={kind} type="button" className="button button-secondary" disabled={draft.blocks.length >= 60}
+            onClick={() => setDraft({ ...draft, blocks: [...draft.blocks, { ...normalizeBlock({ kind: kind as JournalBlock['kind'], text: '' }), key: crypto.randomUUID() }] })}>
+            {label} hinzufügen
+          </button>
+        ))}
+      </div>
     </details>
     {message.error && <p className="notice notice-error" role="alert">{message.error}</p>}
     <p role="status">{pending ? 'Wird gespeichert …' : dirty ? 'Es gibt ungespeicherte Änderungen.' : message.success ?? (saved.version ? 'Entwurf gespeichert.' : 'Noch kein Entwurf gespeichert.')}</p>

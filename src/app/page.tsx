@@ -24,7 +24,7 @@ export default async function Dashboard() {
   const cards = visible ? await readCasaCards(visible, days) : []
   const hero = photos?.data?.find((photo) => photo.preview_mime === 'image/webp' && photo.is_cover) ??
     photos?.data?.find((photo) => photo.preview_mime === 'image/webp')
-  const fallback = cards.find((card) => card.cover_id)
+  const fallback = days.map((day) => cards.find((card) => card.day_id === day.day_id)).find((card) => card?.cover_id)
   const heroUrl = hero ? `/api/medien/${hero.id}` : fallback
     ? `/api/${fallback.cover_source === 'guest' ? 'gastmedien' : 'medien'}/${fallback.cover_id}` : null
 

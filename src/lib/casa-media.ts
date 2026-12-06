@@ -6,7 +6,7 @@ import type { Annotation } from './photo-annotations'
 export type CasaMedia = {
   id: string; day_id: string | null; day_date: string | null; day_title: string | null
   caption: string; source: 'project' | 'guest'; preview_mime: 'image/webp' | 'video/mp4'
-  is_cover: boolean; sort_position: number; is_shared: boolean; annotations: Annotation[]
+  is_cover: boolean; sort_position: number; is_shared: boolean; has_preview: boolean; annotations: Annotation[]
 }
 export type CasaCard = {
   day_id: string; cover_id: string | null; cover_source: CasaMedia['source'] | null

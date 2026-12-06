@@ -1,3 +1,4 @@
+import { privateThumbnail } from '@/lib/private-thumbnail'
 import { privateMediaHeaders as headers, streamPrivateMedia } from '@/lib/private-media-response'
 import { isUuid } from '@/lib/journal'
 import { getProjectAdmin } from '@/lib/project'
@@ -63,5 +64,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
   if (!signedUrl || (mime !== 'image/webp' && mime !== 'video/mp4')) return missing()
 
-  return streamPrivateMedia(request, signedUrl, mime)
+  return mime === 'image/webp' && query.get('format') === 'klein'
+    ? privateThumbnail(request, signedUrl) : streamPrivateMedia(request, signedUrl, mime)
 }

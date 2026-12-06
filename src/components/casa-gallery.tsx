@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Film, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Film, ImageOff, X } from 'lucide-react'
 import { formatDate } from '@/lib/format'
 import type { CasaMedia } from '@/lib/casa-media'
 import { MarkedPhoto } from './marked-photo'
@@ -39,7 +39,8 @@ export function CasaGallery({ media, admin }: { media: CasaMedia[]; admin: boole
           {items.map(({ item, index }) => <button type="button" className="gallery-thumb" key={item.id}
             aria-label={item.preview_mime === 'video/mp4' ? `Video ${index + 1} öffnen` : `Foto ${index + 1} öffnen`}
             onClick={(event) => { opener.current = event.currentTarget; setSelected(index) }}>
-            {item.preview_mime === 'video/mp4' ? <span className="gallery-video"><Film size={28} aria-hidden /> Video</span> :
+            {!item.has_preview ? <span className="gallery-video"><ImageOff size={23} aria-hidden /> Original</span>
+              : item.preview_mime === 'video/mp4' ? <span className="gallery-video"><Film size={28} aria-hidden /> Video</span> :
               // eslint-disable-next-line @next/next/no-img-element -- Authorized, same-origin derivative.
               <img src={`/api/${item.source === 'guest' ? 'gastmedien' : 'medien'}/${item.id}?format=klein`}
                 alt={item.caption} loading="lazy" decoding="async" />}
@@ -66,7 +67,10 @@ export function CasaGallery({ media, admin }: { media: CasaMedia[]; admin: boole
           start.current = null
           if (Math.abs(distance) > 48) step(distance < 0 ? 1 : -1)
         }}>
-          {active.preview_mime === 'video/mp4'
+          {!active.has_preview ? <div className="panel m-3 p-4">
+            <p>Für dieses Original ist keine Web-Vorschau verfügbar.</p>
+            <a className="text-link" href={active.source === 'guest' ? '/admin/medieneingang' : '/admin/medien'}>Original in der Verwaltung öffnen</a>
+          </div> : active.preview_mime === 'video/mp4'
             ? <video key={active.id} controls playsInline preload="none" aria-label={active.caption || 'Bautagsvideo'}
               src={`/api/${active.source === 'guest' ? 'gastmedien' : 'medien'}/${active.id}`} />
             : <MarkedPhoto key={active.id} id={active.id} alt={active.caption || 'Foto zum Bautag'} marks={active.annotations}

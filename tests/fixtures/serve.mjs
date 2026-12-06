@@ -350,7 +350,7 @@ async function handle(request, response) {
         'select public.record_archive_checksum($1,$2,$3,$4) as result', ['p_project', 'p_kind', 'p_source', 'p_sha'], true,
       ],
       '/rest/v1/rpc/read_shared_invite': ['select * from public.read_shared_invite($1)', ['p_project'], false],
-      '/rest/v1/rpc/manage_shared_invite': ['select public.manage_shared_invite($1,$2,$3,$4) as result', ['p_project','p_operation','p_seed','p_hash'], true],
+      '/rest/v1/rpc/manage_shared_invite': ['select public.manage_shared_invite($1,$2,$3,$4::text::bytea) as result', ['p_project','p_operation','p_seed','p_hash'], true],
       '/rest/v1/rpc/visitor_is_shared': ['select public.visitor_is_shared($1) as result', ['p_secret'], true],
       '/rest/v1/rpc/read_day_contributions': ['select * from public.read_day_contributions($1,$2)', ['p_secret','p_day'], false],
       '/rest/v1/rpc/read_casa_gallery': ['select * from public.read_casa_gallery($1,$2,$3,$4,$5,$6,$7)',

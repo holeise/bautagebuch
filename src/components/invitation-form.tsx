@@ -8,6 +8,10 @@ function InviteLink({ link, shared = false }: { link: string; shared?: boolean }
   const canvas = useRef<HTMLCanvasElement>(null)
   const [message, setMessage] = useState('')
   const [qr, setQr] = useState('')
+  const [canShare, setCanShare] = useState(false)
+  useEffect(() => {
+    queueMicrotask(() => setCanShare(typeof navigator.share === 'function'))
+  }, [])
   useEffect(() => {
     let active = true
     void import('qrcode').then(async ({ default: QRCode }) => {
@@ -36,7 +40,7 @@ function InviteLink({ link, shared = false }: { link: string; shared?: boolean }
           setMessage('Link kopiert.')
         } catch { setMessage('Markiere den Link im Feld und kopiere ihn manuell.') }
       }}>Link kopieren</button>
-      {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+      {canShare && (
         <button className="button button-secondary" type="button" onClick={async () => {
           try { await navigator.share({ title: 'Casa del Holei', url: link }) }
           catch (error) {

@@ -105,7 +105,7 @@ begin;
 -- Internal projection: no originals, filenames, storage paths or private records.
 create function public.casa_visible_media(p_slug text, p_secret text, p_gallery boolean, p_days uuid[])
 returns table(id uuid, day_id uuid, day_date date, day_title text, caption text, source text,
-              preview_mime text, is_cover boolean, sort_position integer, is_shared boolean, annotations jsonb)
+              preview_mime text, is_cover boolean, sort_position integer, is_shared boolean, annotations jsonb, has_preview boolean)
 language sql stable security definer set search_path = '' as $$
   with session as (
     select i.project_id, i.scope, i.day_id from public.resolve_visitor(p_secret) i
@@ -121,37 +121,39 @@ language sql stable security definer set search_path = '' as $$
   )
   select m.id, m.day_id, case when p_gallery then d.day_date else j.day_date end,
     case when p_gallery then d.title else j.title end, m.caption, 'project',
-    public.project_preview_mime(m.original_mime), m.is_cover, m.position, m.is_published and j.day_id is not null, m.annotations
+    public.project_preview_mime(m.original_mime), m.is_cover, m.position, m.is_published and j.day_id is not null, m.annotations, m.status = 'ready'
   from admin a join public.project_media m on m.project_id = a.id
   left join public.journal_days d on d.project_id = m.project_id and d.id = m.day_id
   left join public.journal_publications j on j.project_id = m.project_id and j.day_id = m.day_id
-  where m.status = 'ready' and (p_gallery or (m.is_published and j.day_id is not null))
+  where ((p_gallery and m.status in ('ready','original_only')) or (not p_gallery and m.status = 'ready' and m.is_published and j.day_id is not null))
     and (p_days is null or m.day_id = any(p_days))
   union all
   select m.id, m.day_id, j.day_date, j.title, m.caption, 'project',
-    public.project_preview_mime(m.original_mime), m.is_cover, m.position, true, m.annotations
+    public.project_preview_mime(m.original_mime), m.is_cover, m.position, true, m.annotations, true
   from session i join public.project_media m on m.project_id = i.project_id
   join public.journal_publications j on j.project_id = m.project_id and j.day_id = m.day_id
   where m.status = 'ready' and m.is_published and (i.scope = 'project' or i.day_id = m.day_id)
     and (p_days is null or m.day_id = any(p_days))
   union all
   select m.id, c.day_id, case when p_gallery then d.day_date else j.day_date end,
-    case when p_gallery then d.title else j.title end, '', 'guest', m.preview_mime, false, 0,
-    j.day_id is not null, m.annotations
+    case when p_gallery then d.title else j.title end, '', 'guest',
+    coalesce(m.preview_mime, public.project_preview_mime(m.original_mime)), false, 0,
+    m.state = 'ready' and j.day_id is not null, m.annotations, m.state = 'ready'
   from admin a join public.visitor_contributions c on c.project_id = a.id and c.status = 'approved'
-  join public.guest_media m on m.project_id = c.project_id and m.contribution_id = c.id and m.state = 'ready'
+  join public.guest_media m on m.project_id = c.project_id and m.contribution_id = c.id
+    and (m.state = 'ready' or (p_gallery and m.state = 'original_only' and m.original_mime like 'image/%'))
   left join public.journal_days d on d.project_id = c.project_id and d.id = c.day_id
   left join public.journal_publications j on j.project_id = c.project_id and j.day_id = c.day_id
   where (p_gallery or j.day_id is not null) and (p_days is null or c.day_id = any(p_days))
   union all
-  select m.id, c.day_id, j.day_date, j.title, '', 'guest', m.preview_mime, false, 0, true, m.annotations
+  select m.id, c.day_id, j.day_date, j.title, '', 'guest', m.preview_mime, false, 0, true, m.annotations, true
   from session i join public.visitor_contributions c on c.project_id = i.project_id and c.status = 'approved'
   join public.guest_media m on m.project_id = c.project_id and m.contribution_id = c.id and m.state = 'ready'
   join public.journal_publications j on j.project_id = c.project_id and j.day_id = c.day_id
   where (i.scope = 'project' or i.day_id = c.day_id) and (p_days is null or c.day_id = any(p_days))
   union all
   select m.id, m.day_id, m.day_date, j.title, m.caption, case when m.kind = 'photo' then 'project' else 'guest' end,
-    m.preview_mime, m.is_cover, m.position, true, '[]'::jsonb
+    m.preview_mime, m.is_cover, m.position, true, '[]'::jsonb, true
   from allowed_web w join public.web_live_media m on m.project_id = w.id
   join public.web_live_days j on j.project_id = m.project_id and j.day_id = m.day_id
   where (p_days is null or m.day_id = any(p_days))
@@ -159,7 +161,7 @@ $$;
 
 create function public.read_casa_gallery(p_slug text, p_secret text, p_day uuid, p_kind text, p_source text, p_offset integer, p_limit integer)
 returns table(id uuid, day_id uuid, day_date date, day_title text, caption text, source text,
-              preview_mime text, is_cover boolean, sort_position integer, is_shared boolean, annotations jsonb)
+              preview_mime text, is_cover boolean, sort_position integer, is_shared boolean, annotations jsonb, has_preview boolean)
 language sql stable security definer set search_path = '' as $$
   select m.* from public.casa_visible_media(p_slug, p_secret, true,
     case when p_day is not null then array[p_day] end) m
@@ -223,6 +225,21 @@ alter table public.project_media
   add column share_with_day boolean not null default false,
   add column day_cover_requested boolean not null default false;
 grant insert (share_with_day) on public.project_media to authenticated;
+
+-- A media move or a deleted day never carries its publication intent to another day.
+create function public.reset_day_media_selection() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if old.day_id is not null and old.day_id is distinct from new.day_id then
+    new.share_with_day := false;
+    new.day_cover_requested := false;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.reset_day_media_selection() from public, anon, authenticated;
+create trigger reset_day_media_selection before update of day_id on public.project_media
+  for each row execute function public.reset_day_media_selection();
 
 create function public.ensure_mobile_draft(p_project uuid, p_day uuid, p_date date, p_title text)
 returns integer language plpgsql security definer set search_path = '' as $$
@@ -308,7 +325,10 @@ begin
       where project_id = p_project and id = cover;
   end if;
   -- Inline-media checks run against the same transaction. An error rolls back every release.
-  return public.change_journal_publication(p_project, p_day, p_version, true);
+  if not public.change_journal_publication(p_project, p_day, p_version, true) then
+    raise exception using errcode = '40001', message = 'Journal publication changed';
+  end if;
+  return true;
 end;
 $$;
 

@@ -73,7 +73,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
             </select>
           </label>
           <label className="field">Datum<TextField name="date" type="date" defaultValue={row.contribution_date} required /></label>
-          <label className="field">Name (intern)<TextField name="name" defaultValue={row.author_name} maxLength={120} /></label>
+          <label className="field">Name<TextField name="name" defaultValue={row.author_name} maxLength={120} /></label>
           <label className="field">Beitrag<TextArea name="message" rows={5} defaultValue={row.message} maxLength={6000} /></label>
           <label className="field">Prüfstatus
             <select name="status" defaultValue={row.status}>
