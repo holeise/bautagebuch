@@ -57,7 +57,7 @@ for (const migration of ['20261206001300_meetings_and_schedule.sql', '2026120600
 }
 await db.exec(await readFile(new URL('../../supabase/migrations/20261206001500_weather_and_assistant.sql', import.meta.url), 'utf8'))
 await db.exec(await readFile(new URL('../../supabase/migrations/20261206001600_gallery_and_storage_usage.sql', import.meta.url), 'utf8'))
-for (const migration of ['20261206001700_icloud_archive.sql', '20261206001800_storage_reservations.sql', '20261206001900_web_publication.sql', '20261206002000_admin_video.sql', '20261206002100_expired_uploads.sql', '20261206002200_schedule_dependencies.sql', '20261206002300_guest_annotations.sql', '20261206002400_guest_attachments.sql']) {
+for (const migration of ['20261206001700_icloud_archive.sql', '20261206001800_storage_reservations.sql', '20261206001900_web_publication.sql', '20261206002000_admin_video.sql', '20261206002100_expired_uploads.sql', '20261206002200_schedule_dependencies.sql', '20261206002300_guest_annotations.sql', '20261206002400_guest_attachments.sql', '20261206002500_archive_cloud_status.sql']) {
   await db.exec(await readFile(new URL('../../supabase/migrations/' + migration, import.meta.url), 'utf8'))
 }
 await db.query('insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())', [adminId, admin.email])
@@ -318,6 +318,10 @@ async function handle(request, response) {
 
   if (request.method === 'POST') {
     const rpc = {
+      '/rest/v1/rpc/archive_cloud_checklist': ['select public.archive_cloud_checklist($1) as result', ['p_secret'], true],
+      '/rest/v1/rpc/archive_report_cloud_status': [
+        'select public.archive_report_cloud_status($1,$2) as result', ['p_secret', 'p_updates'], true,
+      ],
       '/rest/v1/rpc/archive_claim': ['select * from public.archive_claim($1)', ['p_secret'], false],
       '/rest/v1/rpc/archive_prepare': [
         'select public.archive_prepare($1,$2,$3,$4,$5) as result', ['p_secret', 'p_id', 'p_lease', 'p_sha', 'p_path'], true,

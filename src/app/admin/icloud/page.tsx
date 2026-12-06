@@ -14,7 +14,7 @@ const number = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 })
 const timestamp = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Berlin' })
 const mb = (bytes: number) => `${number.format(bytes / 1048576)} MiB`
 const indicators = { uploaded: 'Mac meldet Upload', waiting: 'iCloud-Upload ausstehend', unknown: 'Status unbekannt', error: 'iCloud meldet einen Fehler' }
-const assetsSelect = 'id, original_name, original_mime, original_bytes, sha256, state, storage_state, copy_path, cloud_indicator, error_code, eligible, verified_at, confirmed_at'
+const assetsSelect = 'id, original_name, original_mime, original_bytes, sha256, state, storage_state, copy_path, cloud_indicator, cloud_checked_at, error_code, eligible, verified_at, confirmed_at'
 
 export default async function ArchiveDashboard({ searchParams }: { searchParams: Promise<{ filter?: string; seite?: string }> }) {
   const { client, projectId } = await requireProjectAdmin()
@@ -115,6 +115,7 @@ export default async function ArchiveDashboard({ searchParams }: { searchParams:
           {row.copy_path && <p className="break-all">{row.copy_path}</p>}
           {row.sha256 && <p className="break-all">SHA-256 {row.sha256}</p>}
           {row.cloud_indicator && <p>{indicators[row.cloud_indicator]}</p>}
+          {row.cloud_checked_at && <p>Mac-Status zuletzt geprüft am {timestamp.format(new Date(row.cloud_checked_at))}</p>}
           {row.error_code && <p className="notice notice-error">{archiveErrors[row.error_code]}</p>}
           {row.eligible && row.state === 'error' && <ActionForm action={retryArchiveFile.bind(null, row.id)} submit="Erneut einreihen" secondary>{null}</ActionForm>}
           {row.eligible && row.state === 'verified' && <ActionForm action={confirmCloudCopy.bind(null, row.id)} submit="iCloud-Kopie bestätigen">

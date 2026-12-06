@@ -18,6 +18,7 @@ Diese Schritte betreffen eine Testumgebung für `phase-3-icloud`. Das produktive
    | 22 | `20261206002200_schedule_dependencies.sql` |
    | 23 | `20261206002300_guest_annotations.sql` |
    | 24 | `20261206002400_guest_attachments.sql` |
+   | 25 | `20261206002500_archive_cloud_status.sql` |
 
 4. Lege den Testadmin an und verwende für den Bootstrap mit seiner UUID die vorhandenen Schritte im [README](README.md#supabase-einrichten).
 5. Kontrolliere unter **Storage** alle Buckets. Originale, Vorschauen, Gastdateien, Belege und `house-restore` bleiben privat. Prüfe das tatsächliche globale Datei- und Speicherlimit des vorhandenen Tarifs. Der Projektschalter kann Tarifgrenzen von Supabase nicht anheben.

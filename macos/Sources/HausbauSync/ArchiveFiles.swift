@@ -14,6 +14,20 @@ struct ArchiveJob: Decodable, Sendable {
     let url: URL
 }
 
+struct ArchiveCloudTarget: Decodable {
+    let id: UUID
+    let path: String
+}
+
+struct ArchiveCloudUpdate: Encodable {
+    let id: UUID
+    let cloud: String
+}
+
+struct ArchiveCloudReport: Encodable {
+    let updates: [ArchiveCloudUpdate]
+}
+
 struct ArchiveResult: Encodable {
     let id: UUID
     let lease: UUID
@@ -78,9 +92,9 @@ final class ArchiveTransport: NSObject, URLSessionTaskDelegate, @unchecked Senda
         return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
     }()
 
-    func request(_ origin: URL, _ route: String, token: String, body: Data? = nil) async throws -> (Data, Int) {
+    func request(_ origin: URL, _ route: String, token: String, body: Data? = nil, method: String = "POST") async throws -> (Data, Int) {
         var request = URLRequest(url: origin.appending(path: "/api/archiv/\(route)"))
-        request.httpMethod = "POST"
+        request.httpMethod = method
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         if let body {
             request.httpBody = body

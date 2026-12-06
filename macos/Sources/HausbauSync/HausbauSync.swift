@@ -98,7 +98,11 @@ final class SyncModel: ObservableObject {
         do {
             while !Task.isCancelled {
                 let (data, http) = try await network.request(origin, "arbeit", token: token)
-                if http == 204 { status = "Keine Übertragungen ausstehend."; return }
+                if http == 204 {
+                    try await refreshCloudStatus(origin: origin, token: token, root: root)
+                    status = "Keine Übertragungen ausstehend."
+                    return
+                }
                 if http == 401 { status = "Zugang ungültig oder widerrufen. Bitte erneut verbinden."; return }
                 guard http == 200 else { throw TransferFailure.download }
                 let job = try JSONDecoder().decode(ArchiveJob.self, from: data)
@@ -123,6 +127,24 @@ final class SyncModel: ObservableObject {
         } catch {
             status = "Web-App oder Speicher gerade nicht erreichbar. Erneuter Versuch folgt."
         }
+    }
+
+    private func refreshCloudStatus(origin: URL, token: String, root: URL) async throws {
+        let (body, statusCode) = try await network.request(origin, "cloud", token: token, method: "GET")
+        // A preview on an earlier revision can still accept transfers.
+        if statusCode == 404 || statusCode == 405 { return }
+        guard statusCode == 200 else { throw TransferFailure.download }
+        let targets = try JSONDecoder().decode([ArchiveCloudTarget].self, from: body)
+        guard !targets.isEmpty else { return }
+        let updates = targets.map { item -> ArchiveCloudUpdate in
+            guard let target = try? ArchiveFiles.target(in: root, path: item.path) else {
+                return ArchiveCloudUpdate(id: item.id, cloud: "error")
+            }
+            return ArchiveCloudUpdate(id: item.id, cloud: ArchiveFiles.cloudIndicator(target))
+        }
+        let requestBody = try JSONEncoder().encode(ArchiveCloudReport(updates: updates))
+        let (_, reply) = try await network.request(origin, "cloud", token: token, body: requestBody)
+        guard reply == 204 else { throw TransferFailure.download }
     }
 
     private func transfer(_ job: ArchiveJob, root: URL) async -> ArchiveResult {

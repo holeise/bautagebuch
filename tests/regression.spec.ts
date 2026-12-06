@@ -507,6 +507,18 @@ test('ein Mac-Zugang kann nach Unterbrechung denselben Archivjob laden und wird 
   })
   expect(completed.status()).toBe(204)
   expect((await request.post('/api/archiv/arbeit', { headers })).status()).toBe(204)
+  const checklist = await request.get('/api/archiv/cloud', { headers })
+  expect(checklist.status()).toBe(200)
+  expect(await checklist.json()).toEqual([{ id: job.id, path: job.path }])
+  const invalid = await request.post('/api/archiv/cloud', {
+    headers, data: { updates: [{ id: job.id, cloud: 'confirmed' }] },
+  })
+  expect(invalid.status()).toBe(400)
+  const uploaded = await request.post('/api/archiv/cloud', {
+    headers, data: { updates: [{ id: job.id, cloud: 'uploaded' }] },
+  })
+  expect(uploaded.status()).toBe(204)
+  expect(await (await request.get('/api/archiv/cloud', { headers })).json()).toEqual([])
   await login(page)
   const archived = await request.post('http://127.0.0.1:3102/fixture/phase3', {
     data: { restore: true, asset: job.id, sha: job.sha256 },
@@ -521,6 +533,7 @@ test('ein Mac-Zugang kann nach Unterbrechung denselben Archivjob laden und wird 
   expect(output).not.toContain(original)
   await request.post('http://127.0.0.1:3102/fixture/phase3', { data: { revoke: true } })
   expect((await request.post('/api/archiv/arbeit', { headers })).status()).toBe(401)
+  expect((await request.get('/api/archiv/cloud', { headers })).status()).toBe(401)
 })
 
 test('eine PDF-Planseite bleibt als privater Besprechungshintergrund und erscheint im PDF-Bericht', async ({ page }) => {

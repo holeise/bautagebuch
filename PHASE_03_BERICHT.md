@@ -34,7 +34,7 @@ Basis ist `phase-2-full` bei `eba98e8` mit [Draft-PR #2](https://github.com/hole
 | Pfad | Inhalt |
 | --- | --- |
 | `macos/` | SwiftUI-Menüleistenclient, Schlüsselbund, Archivtransfer, lokaler App-Build und ZIP-Zusammenbau |
-| `supabase/migrations/` | Versionierte Änderungen 017 bis 024, vollständig in der Deployment-Anleitung aufgeführt |
+| `supabase/migrations/` | Versionierte Änderungen 017 bis 025, vollständig in der Deployment-Anleitung aufgeführt |
 | `src/app/admin/`, `src/app/actions/` | Archivverwaltung, Veröffentlichung, Uploads, Bautagsverknüpfungen, Bauzeitenplan, Besprechung und Exporte |
 | `src/app/api/`, `src/lib/` | Signierte Medien- und Mac-Zugriffe, Datenprojektionen, Speicherreservierung, Prüfsummen, Exporte und direkte Storage-Transfers |
 | `src/components/`, `src/app/pdf-worker/` | Uploaddialoge, Foto- und Videovorschauen, Gastfotomarkierungen und lokale PDF-Verarbeitung |
@@ -50,8 +50,8 @@ Die Entwicklungsumgebung verwendet Linux. Die Tests laufen mit künstlichen Date
 | --- | --- |
 | `npm ci` | Erfolgreich mit Node.js 24.22.3 |
 | `npm run lint`, `npm run typecheck` | Erfolgreich |
-| `npm test` | 21 Datenbank- und Berechtigungsprüfungen bestanden |
-| `npm run test:browser` | 24 Chromium-Tests bestanden. Dazu gehören die Ansichten bei 390, 768, 1024 und 1440 px, QR, Besucherwiderruf, TUS-Wiederaufnahme, privates PDF und Audio, öffentlicher Videobereich, Mac-Zugang und ZIP-Integrität. |
+| `npm test` | 22 Datenbank- und Berechtigungsprüfungen bestanden |
+| `npm run test:browser` | 25 Chromium-Tests bestanden. Dazu gehören die Ansichten bei 390, 768, 1024 und 1440 px, QR, Besucherwiderruf, TUS-Wiederaufnahme, privates PDF und Audio, öffentlicher Videobereich, Mac-Zugang und ZIP-Integrität. |
 | `python3 tests/archive-assembly.test.py` | Zwei Tests bestanden. Geprüft wurden Zusammensetzen, fehlende Dateien, Duplikate, abweichende Prüfsummen und vorhandene Zieldateien. |
 | `npm run build -- --webpack` | Production Build erfolgreich |
 | `npm audit` | 0 gemeldete Schwachstellen |
@@ -60,6 +60,12 @@ Die Entwicklungsumgebung verwendet Linux. Die Tests laufen mit künstlichen Date
 | macOS, iCloud und reale Geräte | Ausstehend |
 
 Die vollständige Dateiübersicht ist im Git-Diff gegen Phase 2 verfügbar. [Änderungen gegenüber Phase 2](https://github.com/holeise/bautagebuch/compare/phase-2-full...phase-3-icloud)
+
+## Fortsetzung der Prüfung von Startseite und iCloud
+
+GitHub verweist mit der Homepage-Adresse auf `bautagebuch-psi.vercel.app`. Der aktualisierte Phase-3-Stand ist im separaten Preview des offenen [Entwurfs-PRs #3](https://github.com/holeise/bautagebuch/pull/3) sichtbar, sobald das Preview mit einer entsprechend migrierten Testdatenbank verbunden ist. Der Live-Abruf der öffentlichen Adresse war aus der Cloud-Umgebung blockiert. Der aktive Vercel-Commit des Homepage-Alias konnte daher nicht verifiziert werden. Der lokale Browsertest bestätigt den privaten Startseitenhinweis, die Übersicht nach Admin-Anmeldung und die Links der Phase-3-Module unter `/admin`. [Prüfung der Deployment-Zuordnung](DEPLOYMENT.md#wenn-die-übersicht-oder-neue-module-fehlen)
+
+Migration 025 ergänzt die spätere iCloud-Statusprüfung bereits lokal verifizierter Originale. Der Mac darf den Hinweis nur für seine eigenen Kopien melden. Auch ein vom Mac gemeldeter Upload bestätigt kein Archiv und gibt kein Online-Original zur Bereinigung frei. Die Geräteabnahme bleibt offen.
 
 ## Fortsetzung
 

@@ -40,3 +40,4 @@
 - Direkte MP4/MOV-Uploads für Admins, fortsetzbare Uploads größerer Dateien, Video-Vorschauen mit Bytebereich und Videoblöcke im Bautagebuch.
 - Nicht destruktive Gastfotomarkierungen, mehrere Aufgabenvorgänger und private Mängel-PDFs mit Vorher-/Nachher-Bildern und importierbare PDF-Planseiten für Besprechungen.
 - Prüfsummenmanifest, Online-Medienteile und lokaler ZIP-Zusammenbau mit iCloud-Originalen.
+- Diagnose der Phase-3-Navigation und erneute Statusprüfung lokal verifizierter Kopien über den Mac-Client.

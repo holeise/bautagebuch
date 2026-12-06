@@ -1,7 +1,9 @@
 export type ArchiveKind = 'photo' | 'guest' | 'document'
 export type ArchiveState = 'queued' | 'transferring' | 'verified' | 'confirmed' | 'error'
 export type ArchiveStorage = 'online' | 'removing' | 'archive_only' | 'restoring'
-export type ArchiveIndicator = 'uploaded' | 'waiting' | 'unknown' | 'error'
+export const archiveIndicators = ['uploaded', 'waiting', 'unknown', 'error'] as const
+export type ArchiveIndicator = typeof archiveIndicators[number]
+export type ArchiveCloudUpdate = { id: string; cloud: ArchiveIndicator }
 export type ArchiveError = 'download' | 'checksum' | 'disk' | 'conflict' | 'storage'
 
 export type ArchiveSettings = {
@@ -14,7 +16,7 @@ export type ArchiveClient = {
 export type ArchiveAsset = {
   id: string; project_id: string; source_kind: ArchiveKind; source_id: string; original_name: string; original_mime: string;
   original_bytes: number; sha256: string | null; eligible: boolean; state: ArchiveState; storage_state: ArchiveStorage;
-  copy_path: string | null; cloud_indicator: ArchiveIndicator | null; attempt_count: number; error_code: ArchiveError | null;
+  copy_path: string | null; cloud_indicator: ArchiveIndicator | null; cloud_checked_at: string | null; attempt_count: number; error_code: ArchiveError | null;
   verified_at: string | null; confirmed_at: string | null; created_at: string;
 }
 export type ArchiveJob = Pick<ArchiveAsset, 'id' | 'project_id' | 'source_kind' | 'source_id' | 'original_name' | 'original_mime' | 'original_bytes' | 'sha256'> & {

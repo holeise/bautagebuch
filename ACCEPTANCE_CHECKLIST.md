@@ -23,6 +23,7 @@ Führe die Tests mit Beispieldateien und mit dem isolierten Testprojekt aus. Not
 - [ ] Während einer Übertragung das Netz trennen. Fortsetzung und identische Zielpfade prüfen.
 - [ ] Gleichlautende und absichtlich geänderte Datei als vorhandenes Ziel prüfen. Im Konfliktfall darf die Datei unverändert bleiben.
 - [ ] Fehler wegen Platzmangel in einem isolierten Testordner simulieren. Online-Original muss erhalten bleiben.
+- [ ] Nach einer zunächst ausstehenden iCloud-Synchronisierung die Statusaktualisierung in der Web-App und die weiterhin erforderliche Admin-Bestätigung prüfen.
 - [ ] Cloudkopie separat laden und bestätigen. Vor Ablauf der Sicherheitsfrist und ohne korrekte Prüfsumme darf keine Bereinigung möglich sein.
 - [ ] In einem isolierten Datensatz die Bereinigung nach Ablauf der Frist und die Wiederherstellung mit richtiger und falscher Datei prüfen.
 - [ ] Client widerrufen. Neue Aufträge müssen gesperrt sein. Bereits separat ausgestellte Download-URLs können höchstens bis zu ihrem Ablauf gelten.

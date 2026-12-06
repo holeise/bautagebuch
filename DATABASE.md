@@ -76,6 +76,7 @@ Die bestehende Testmatrix ist um Gastfoto, Gastvideo, nicht genehmigte Original-
 | `20261206002200_schedule_dependencies.sql` | Zusätzliche Kanten in `task_dependencies` mit gemeinsamem Zyklenschutz für alte und neue Verknüpfungen |
 | `20261206002300_guest_annotations.sql` | Vektor-Markierungen an Gastfotos mit separater Besucherprojektion |
 | `20261206002400_guest_attachments.sql` | Private PDF- und Audio-Gastdateien in Quarantäne und Archiv |
+| `20261206002500_archive_cloud_status.sql` | Zeitpunkt der letzten iCloud-Statusprüfung und projekt- sowie clientgebundene Wiederabfrage |
 
 Die Archivregistrierung übernimmt beim Einspielen bereits geeignete Daten aus dem aktuellen Projekt. Sie bleibt über Kombinationen aus Projekt-ID, Quelltyp und stabiler Medien-ID gebunden. Quellen, die entfernt wurden oder ihre Freigabe verloren haben, sind für neue Mac-Übertragungen gesperrt. Archivdateien werden dadurch auf dem Mac weder gelöscht noch verschoben. Einstellung, Freigabe und Archive arbeiten mit RLS; private Projektinhalte kommen weder aus anonymer Tabellenabfrage noch über öffentliche RPCs.
 

@@ -1,7 +1,7 @@
 import { archiveToken, boundedArchiveJson } from '@/lib/archive-request'
 import { archiveDigestPattern } from '@/lib/archive-storage'
 import { isUuid } from '@/lib/journal'
-import type { ArchiveError, ArchiveIndicator } from '@/lib/archive-fields'
+import { archiveIndicators, type ArchiveError, type ArchiveIndicator } from '@/lib/archive-fields'
 import { storageService } from '@/lib/supabase/storage-service'
 
 export async function POST(request: Request) {
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   const problem = typeof data.error === 'string' && ['download','checksum','disk','conflict','storage'].includes(data.error)
     ? data.error as ArchiveError : null
   const digest = typeof data.sha256 === 'string' && archiveDigestPattern.test(data.sha256) ? data.sha256 : null
-  const cloud = typeof data.cloud === 'string' && ['uploaded','waiting','unknown','error'].includes(data.cloud) ? data.cloud as ArchiveIndicator : null
+  const cloud = typeof data.cloud === 'string' && archiveIndicators.some((indicator) => indicator === data.cloud) ? data.cloud as ArchiveIndicator : null
   if (!problem && (!digest || !cloud)) return new Response(null, { status: 400 })
 
   const result = await service.rpc('archive_result', {

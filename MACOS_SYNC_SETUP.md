@@ -28,7 +28,7 @@ Der Quellcode liegt unter `macos/`. Die App benötigt macOS 14 oder neuer und di
 
 ## Betrieb und Fehler
 
-- Beim nächsten Start fragt der Mac die zentrale Warteschlange wieder ab. Unterbrochene Downloads bleiben im lokalen Anwendungsordner erhalten. Liefert Storage keinen gültigen Bytebereich, startet der Client den Download neu.
+- Beim nächsten Start fragt der Mac die zentrale Warteschlange wieder ab. Unterbrochene Downloads bleiben im lokalen Anwendungsordner erhalten. Sobald die Download-Warteschlange leer ist, prüft der Client die iCloud-Hinweise seiner bereits kopierten Dateien erneut. Liefert Storage keinen gültigen Bytebereich, startet der Client den Download neu.
 - Bei Prüfsummenabweichung bleibt das Online-Original erhalten. Prüfe Fehler und freien Platz im Menüleistenfenster und in der Web-App. Erneute Versuche verwenden den gleichen Zielpfad.
 - Zur Prüfung einer separat geladenen iCloud-Datei gib im Terminal `shasum -a 256 ` ein, ziehe die Datei in das Terminalfenster und drücke die Eingabetaste. Vergleiche die ersten 64 Hexadezimalzeichen mit dem angezeigten Wert und übernimm sie in das Bestätigungsfeld.
 - Beim Wechsel des Mac oder der Domain widerrufst du den alten Zugang in der Web-App und erzeugst einen neuen. Vorhandene Originale bleiben im gewählten Ordner. Ein alter Code lässt sich nach dem Widerruf serverseitig nicht weiterverwenden.

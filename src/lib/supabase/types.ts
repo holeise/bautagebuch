@@ -1,5 +1,5 @@
 import type { WebMode, WebVisibility } from '../web-visibility'
-import type { ArchiveAsset, ArchiveClient, ArchiveError, ArchiveIndicator, ArchiveJob, ArchiveMaintenance, ArchiveSettings, ArchiveStats } from '../archive-fields'
+import type { ArchiveAsset, ArchiveClient, ArchiveCloudUpdate, ArchiveError, ArchiveIndicator, ArchiveJob, ArchiveMaintenance, ArchiveSettings, ArchiveStats } from '../archive-fields'
 import type { WeatherReading, WeatherSource } from '../weather-fields'
 import type { Defect, DefectHistory, DefectPhoto } from '../defect-fields'
 import type { ProjectTask } from '../schedule-fields'
@@ -166,6 +166,8 @@ export type Database = {
       finish_expired_admin_upload: { Args: { p_project: string; p_kind: string; p_asset: string; p_operation: string | null }; Returns: boolean }
       archive_photo_quality: { Args: { p_project: string }; Returns: number }
       record_archive_checksum: { Args: { p_project: string; p_kind: string; p_source: string; p_sha: string }; Returns: boolean }
+      archive_cloud_checklist: { Args: { p_secret: string }; Returns: { id: string; path: string }[] | null }
+      archive_report_cloud_status: { Args: { p_secret: string; p_updates: ArchiveCloudUpdate[] }; Returns: number | null }
       archive_claim: { Args: { p_secret: string }; Returns: ArchiveJob[] }
       archive_prepare: { Args: { p_secret: string; p_id: string; p_lease: string; p_sha: string; p_path: string }; Returns: boolean }
       archive_result: {
