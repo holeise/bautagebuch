@@ -16,13 +16,15 @@ export default async function Contribute({ searchParams }: { searchParams: Promi
     await readDays({ ...visitor, kind: 'visitor' }, { limit: visitor.scope === 'day' ? 1 : 100 })
   ).data ?? []
 
+  const shared = visitor.scope === 'project' &&
+    (await visitor.client.rpc('visitor_is_shared', { p_secret: visitor.secret })).data === true
   const batch = randomUUID()
   return <div className="page-stack">
     <div className="page-heading">
-      <h1>Fotos &amp; Erlebnisse beitragen</h1>
+      <h1>{shared ? 'Beitrag hinzufügen' : 'Fotos & Erlebnisse beitragen'}</h1>
       <p>Teile Fotos, Videos und Erinnerungen zu einem Bautag oder Datum.</p>
     </div>
-    <ContributionForm days={days} selected={days.find((day) => day.day_id === bautag)?.day_id ?? ''}
+    <ContributionForm days={days} shared={shared} selected={days.find((day) => day.day_id === bautag)?.day_id ?? (shared ? days[0]?.day_id ?? '' : '')}
       batch={batch} action={sendContribution.bind(null, batch)} />
     <Link href="/datenschutz" className="text-link">Datenschutz</Link>
     <form action={leaveVisitorSession}><button className="button button-secondary" type="submit">Besuch beenden</button></form>

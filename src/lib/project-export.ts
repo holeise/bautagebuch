@@ -81,7 +81,7 @@ export async function readProjectArchive({ client, projectId }: Admin) {
   const records = new Map(datasets.map(({ table, rows }) => [table, (rows ?? []) as Record<string, unknown>[]]))
   const publishedIds = new Set((records.get('journal_publications') ?? []).map((row) => row.day_id))
   const settings = records.get('project_public_settings')?.[0]
-  return { days, photos, guests, documents, records, files, publishedIds, name: typeof settings?.name === 'string' ? settings.name : 'Unser Hausbau' }
+  return { days, photos, guests, documents, records, files, publishedIds, name: typeof settings?.name === 'string' ? settings.name : 'Casa del Holei' }
 }
 
 export type ProjectArchive = NonNullable<Awaited<ReturnType<typeof readProjectArchive>>>

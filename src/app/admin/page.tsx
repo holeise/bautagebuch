@@ -3,7 +3,9 @@ import { euro } from '@/lib/budget-fields'
 import { formatMinutes } from '@/lib/helper-fields'
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ArrowRight, BookOpen, Inbox, Settings, UsersRound } from 'lucide-react'
+import { ArrowRight, BookOpen, Images, Inbox, Link2, Plus, Settings, UsersRound } from 'lucide-react'
+import { AdminNavigation } from '@/components/admin-navigation'
+import { logout } from '@/app/actions/auth'
 import { requireProjectAdmin } from '@/lib/project'
 
 export const metadata: Metadata = { title: 'Projektverwaltung' }
@@ -30,14 +32,25 @@ export default async function AdminOverview({ searchParams }: {
     <div className="page-stack">
       <div className="page-heading">
         <h1>Projektverwaltung</h1>
-        <p>{data?.name ?? 'Unser Hausbau'}</p>
+        <p>{data?.name ?? 'Casa del Holei'}</p>
       </div>
       {status === 'password-saved' && <p className="notice" role="status">Dein Passwort wurde gespeichert.</p>}
-      {error || !data ? (
-        <p className="notice notice-error" role="alert">Die Projekteinstellungen konnten nicht geladen werden.</p>
-      ) : (
-        <p className="notice">{data.is_published ? 'Die Projektdaten sind für eingeladene Besucher sichtbar.' : 'Die Projektdaten sind noch privat.'}</p>
-      )}
+      {error && <p className="notice notice-error" role="alert">Die Projekteinstellungen konnten nicht geladen werden.</p>}
+      <div className="admin-quick-links">
+        {[
+          { href: '/admin/bautagebuch/neu', icon: Plus, label: 'Neuer Bautag' },
+          { href: '/admin/bautagebuch', icon: BookOpen, label: 'Bautage verwalten' },
+          { href: '/admin/medien', icon: Images, label: 'Fotos und Videos' },
+          { href: '/admin/medieneingang', icon: Inbox, label: 'Besucherbeiträge', count },
+          { href: '/admin/teilen', icon: Link2, label: 'Teilen & Einladen' },
+        ].map(({ href, icon: Icon, label, count: badge }) => <Link key={href} href={href} prefetch={false} className="panel admin-quick-link">
+          <Icon size={22} aria-hidden /> {label} {typeof badge === 'number' && badge > 0 && <span className="pending-count" aria-label={`${badge} ungeprüft`}>{badge}</span>}
+        </Link>)}
+      </div>
+      <AdminNavigation mobile />
+      <form className="mobile-admin-modules" action={logout}><button className="button button-secondary">Abmelden</button></form>
+      <details className="form-panel section-stack">
+        <summary>Bauverwaltung im Überblick</summary>
       <div className="grid gap-4 md:grid-cols-2">
         <div className="form-panel section-stack">
           <h2>Termine und Aufgaben</h2>
@@ -87,6 +100,7 @@ export default async function AdminOverview({ searchParams }: {
           <Link href="/admin/budget" className="text-link">Baukosten verwalten <ArrowRight size={16} aria-hidden /></Link>
         </div>
       </div>
+      </details>
     </div>
   )
 }

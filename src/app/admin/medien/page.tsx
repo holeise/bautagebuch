@@ -30,7 +30,7 @@ export default async function AdminMedia({ searchParams }: { searchParams: Promi
   const location = new Map(archive.data?.map(({ source_id, storage_state }) => [source_id, storage_state]))
 
   return <div className="page-stack">
-    <div className="page-heading"><h1>Medien verwalten</h1></div>
+    <div className="page-heading"><h1>Medien verwalten</h1><Link href="/galerie" className="text-link">Zentrale Galerie öffnen</Link></div>
     {bytes !== null && <p className="notice">
       {new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }).format(bytes / 1048576)} MiB für registrierte Medien und Dokumente in diesem Projekt.
       {bytes >= 800 * 1048576 && ' Prüfe den noch verfügbaren Speicher im Supabase-Dashboard.'}

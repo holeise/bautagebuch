@@ -7,9 +7,10 @@ type Access = NonNullable<Awaited<ReturnType<typeof getReadingAccess>>>
 export type JournalAccess = Access | (NonNullable<Awaited<ReturnType<typeof getVisitor>>> & { kind: 'visitor'; scope: 'day' })
 
 export async function getJournalAccess(): Promise<JournalAccess | null> {
-  const visitor = await getVisitor()
+  const [access, visitor] = await Promise.all([getReadingAccess(), getVisitor()])
+  if (access) return access
   if (visitor?.scope === 'day') return { ...visitor, kind: 'visitor', scope: 'day' }
-  return getReadingAccess()
+  return null
 }
 
 export const isUuid = (value: string) => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value)

@@ -1,6 +1,6 @@
 const offline = `<!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
-<title>Keine Verbindung · Unser Hausbau</title>
+<title>Keine Verbindung · Casa del Holei</title>
 <style>body{background:#fbf7f0;color:#493e35;font:1rem system-ui;max-width:34rem;margin:10vh auto;padding:1.5rem}
 a{display:inline-flex;align-items:center;min-height:44px;color:#763c29;font-weight:bold}</style></head>
 <body><main><h1>Keine Verbindung</h1><p>Verbinde dein Gerät mit dem Internet, um das private Bautagebuch zu öffnen.</p><a href="/">Erneut versuchen</a></main></body></html>`

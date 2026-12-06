@@ -65,6 +65,8 @@ await db.query("insert into public.projects (id, slug) values ($1, 'unser-hausba
 await db.query("insert into public.project_public_settings (project_id, name) values ($1, 'Regressionstest')", [projectId])
 await db.query('insert into public.project_members (project_id, user_id) values ($1, $2)', [projectId, adminId])
 
+await db.exec(await readFile(new URL('../../supabase/upgrade_phase_4.sql', import.meta.url), 'utf8'))
+
 function newSession() {
   const expiry = Math.floor(Date.now() / 1000) + 3600
   const json = (value) => Buffer.from(JSON.stringify(value, (key, val) => ['day_date', 'contribution_date', 'entry_date', 'due_date', 'meeting_date', 'reported_date', 'closed_date', 'start_date', 'end_date', 'actual_start', 'actual_end'].includes(key) && typeof val === 'string' ? val.slice(0, 10) : val)).toString('base64url')
@@ -347,6 +349,16 @@ async function handle(request, response) {
       '/rest/v1/rpc/record_archive_checksum': [
         'select public.record_archive_checksum($1,$2,$3,$4) as result', ['p_project', 'p_kind', 'p_source', 'p_sha'], true,
       ],
+      '/rest/v1/rpc/read_shared_invite': ['select * from public.read_shared_invite($1)', ['p_project'], false],
+      '/rest/v1/rpc/manage_shared_invite': ['select public.manage_shared_invite($1,$2,$3,$4) as result', ['p_project','p_operation','p_seed','p_hash'], true],
+      '/rest/v1/rpc/visitor_is_shared': ['select public.visitor_is_shared($1) as result', ['p_secret'], true],
+      '/rest/v1/rpc/read_day_contributions': ['select * from public.read_day_contributions($1,$2)', ['p_secret','p_day'], false],
+      '/rest/v1/rpc/read_casa_gallery': ['select * from public.read_casa_gallery($1,$2,$3,$4,$5,$6,$7)',
+        ['p_slug','p_secret','p_day','p_kind','p_source','p_offset','p_limit'], false],
+      '/rest/v1/rpc/read_casa_day_cards': ['select * from public.read_casa_day_cards($1,$2,$3)', ['p_slug','p_secret','p_days'], false],
+      '/rest/v1/rpc/ensure_mobile_draft': ['select public.ensure_mobile_draft($1,$2,$3,$4) as result', ['p_project','p_day','p_date','p_title'], true],
+      '/rest/v1/rpc/edit_day_media': ['select public.edit_day_media($1,$2,$3,$4,$5) as result', ['p_project','p_day','p_media','p_operation','p_caption'], true],
+      '/rest/v1/rpc/publish_mobile_day': ['select public.publish_mobile_day($1,$2,$3) as result', ['p_project','p_day','p_version'], true],
       '/rest/v1/rpc/visitor_access': ['select public.visitor_access($1) as result', ['p_secret'], true],
       '/rest/v1/rpc/exchange_visitor_invite': ['select public.exchange_visitor_invite($1, $2) as result', ['p_token', 'p_secret'], true],
       '/rest/v1/rpc/read_visitor_days': [
@@ -563,17 +575,19 @@ async function handle(request, response) {
     if (request.method === 'POST' || request.method === 'PATCH') {
       const input = await body()
       const { rows } = await projectQuery(authenticated, (tx) => request.method === 'POST'
-        ? tx.query(`insert into public.project_media(id,project_id,day_id,original_name,original_mime,original_bytes,resumable)
-          values ($1,$2,$3,$4,$5,$6,$7) returning id`,
-          [input.id, input.project_id, input.day_id, input.original_name, input.original_mime, input.original_bytes, input.resumable])
+        ? tx.query(`insert into public.project_media(id,project_id,day_id,original_name,original_mime,original_bytes,resumable,share_with_day)
+          values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
+          [input.id, input.project_id, input.day_id, input.original_name, input.original_mime, input.original_bytes, input.resumable, input.share_with_day ?? false])
         : tx.query('update public.project_media set status = $1, preview_bytes = $2, captured_on = $3 where project_id = $4 and id = $5 returning status',
           [input.status, input.preview_bytes, input.captured_on, project, id]))
       return sendRows(rows)
     }
 
     const { rows } = await projectQuery(authenticated, (tx) => tx.query(
-      'select * from public.project_media where project_id = $1 and ($2::uuid is null or day_id = $2)',
-      [project, equals('day_id')],
+      `select * from public.project_media where project_id = $1 and ($2::uuid is null or day_id = $2)
+        and ($3::uuid is null or id = $3) and ($4::text is null or status = $4)
+        and ($5::text is null or status <> $5) order by position, created_at desc, id`,
+      [project, equals('day_id'), id, equals('status'), searchParams.get('status')?.startsWith('neq.') ? searchParams.get('status').slice(4) : null],
     ))
     return sendRows(rows)
   }
@@ -588,6 +602,9 @@ async function handle(request, response) {
   if (pathname === '/rest/v1/visitor_contributions') {
     const input = request.method === 'PATCH' ? await body() : {}
     const { rows } = await projectQuery(authenticated, (tx) => {
+      if (request.method === 'PATCH' && Object.keys(input).length === 1 && 'status' in input) return tx.query(
+        'update public.visitor_contributions set status = $1 where project_id = $2 and id = $3 and status = $4 returning id',
+        [input.status, project, id, equals('status')])
       if (request.method === 'PATCH') return tx.query(`
         update public.visitor_contributions set day_id = $1, contribution_date = $2, author_name = $3, message = $4, status = $5
         where project_id = $6 and id = $7 returning id`,
@@ -595,7 +612,8 @@ async function handle(request, response) {
       return tx.query(`
         select * from public.visitor_contributions
         where project_id = $1 and ($2::text is null or status = $2) and ($3::uuid is null or day_id = $3)
-        order by created_at desc, id`, [project, equals('status'), equals('day_id')])
+          and ($4::uuid is null or id = $4)
+        order by created_at desc, id`, [project, equals('status'), equals('day_id'), id])
     })
     if (request.method === 'HEAD') {
       response.writeHead(200, { 'Content-Range': `*/${rows.length}` })

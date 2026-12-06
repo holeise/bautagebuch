@@ -83,5 +83,5 @@ export async function makeDefectPdf({ client, projectId }: Awaited<ReturnType<ty
     }
     sections.push(section)
   }
-  return textPdf(id ? 'Unser Hausbau · Mangel' : 'Unser Hausbau · Mängelliste', sections)
+  return textPdf(id ? 'Casa del Holei · Mangel' : 'Casa del Holei · Mängelliste', sections)
 }

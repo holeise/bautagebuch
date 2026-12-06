@@ -1,3 +1,4 @@
+import type { CasaCard, CasaMedia } from '../casa-media'
 import type { WebMode, WebVisibility } from '../web-visibility'
 import type { ArchiveAsset, ArchiveClient, ArchiveCloudUpdate, ArchiveError, ArchiveIndicator, ArchiveJob, ArchiveMaintenance, ArchiveSettings, ArchiveStats } from '../archive-fields'
 import type { WeatherReading, WeatherSource } from '../weather-fields'
@@ -85,10 +86,10 @@ export type Database = {
       helper_visibility: Table<{ project_id: string; share_totals: boolean }, { share_totals: boolean }, { project_id: string; share_totals: boolean }>
       guest_media: Table<GuestAsset>
       visitor_contributions: Table<Contribution,
-        Pick<Contribution, 'day_id' | 'contribution_date' | 'author_name' | 'message' | 'status'>>
-      project_media: Table<MediaRow,
+        Partial<Pick<Contribution, 'day_id' | 'contribution_date' | 'author_name' | 'message' | 'status'>>>
+      project_media: Table<MediaRow & { share_with_day: boolean; day_cover_requested: boolean },
         Partial<Pick<MediaRow, 'day_id' | 'preview_bytes' | 'status' | 'captured_on' | 'caption' | 'position' | 'is_published' | 'is_cover' | 'annotations'>>,
-        Pick<MediaRow, 'id' | 'project_id' | 'day_id' | 'original_name' | 'original_mime' | 'original_bytes'> & { resumable?: boolean }>
+        Pick<MediaRow, 'id' | 'project_id' | 'day_id' | 'original_name' | 'original_mime' | 'original_bytes'> & { resumable?: boolean; share_with_day?: boolean }>
       journal_days: Table<JournalDay, JournalDraft, Pick<JournalDraft, 'title' | 'day_date'> & { project_id: string }>
       journal_publications: Table<PublishedDay & { project_id: string; published_version: number; published_at: string }>
       visitor_invites: Table<
@@ -213,6 +214,20 @@ export type Database = {
       count_visitor_days: { Args: { p_secret: string }; Returns: number }
       read_visitor_day: { Args: { p_secret: string; p_day_id: string }; Returns: PublishedDay[] }
       exchange_visitor_invite: { Args: { p_token: string; p_secret: string }; Returns: VisitorScope | null }
+      ensure_mobile_draft: { Args: { p_project: string; p_day: string; p_date: string; p_title: string }; Returns: number | null }
+      edit_day_media: { Args: { p_project: string; p_day: string; p_media: string; p_operation: string; p_caption: string | null }; Returns: boolean }
+      publish_mobile_day: { Args: { p_project: string; p_day: string; p_version: number }; Returns: boolean }
+      read_casa_gallery: { Args: {
+        p_slug: string; p_secret: string | null; p_day: string | null; p_kind: string | null; p_source: string | null; p_offset: number; p_limit: number
+      }; Returns: CasaMedia[] }
+      read_casa_day_cards: { Args: { p_slug: string; p_secret: string | null; p_days: string[] }; Returns: CasaCard[] }
+      read_shared_invite: { Args: { p_project: string }; Returns: { id: string; seed: string; revoked_at: string | null }[] }
+      manage_shared_invite: { Args: { p_project: string; p_operation: string; p_seed: string | null; p_hash: string | null }; Returns: boolean }
+      visitor_is_shared: { Args: { p_secret: string }; Returns: boolean }
+      read_day_contributions: { Args: { p_secret: string; p_day: string }; Returns: {
+        id: string; message: string; author_name: string | null; contribution_date: string
+        assets: { id: string; preview_mime: "image/webp" | "video/mp4" }[]
+      }[] }
       visitor_access: { Args: { p_secret: string }; Returns: VisitorScope | null }
       read_visitor_project: { Args: { p_secret: string }; Returns: PublicProject[] }
       list_project_admins: { Args: { p_project_id: string }; Returns: ProjectAdmin[] }

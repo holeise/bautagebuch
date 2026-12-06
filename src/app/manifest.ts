@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    id: '/', name: 'Unser Hausbau', short_name: 'Unser Hausbau',
+    id: '/', name: 'Casa del Holei', short_name: 'Casa del Holei',
     description: 'Unser Zuhause. Unsere Geschichte.',
     start_url: '/', scope: '/', display: 'standalone', lang: 'de-DE',
     theme_color: '#FBF7F0', background_color: '#FBF7F0',

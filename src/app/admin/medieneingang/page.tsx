@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
-import { cleanupGuestUploads, processContribution, removeContribution } from '@/app/actions/contribution'
+import { cleanupGuestUploads, processContribution, removeContribution, reviewContribution } from '@/app/actions/contribution'
 import { GuestMediaList } from '@/components/guest-media-list'
 import { ActionForm } from '@/components/action-form'
 import { TextArea, TextField, Checkbox } from '@/components/form-fields'
@@ -37,7 +37,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
 
   return <div className="page-stack">
     <div className="page-heading">
-      <h1>Medieneingang</h1>
+      <h1>Besucherbeiträge</h1>
       {pending.count !== null && <p>{pending.count === 1 ? '1 ungeprüfter Beitrag' : `${pending.count} ungeprüfte Beiträge`}</p>}
     </div>
     <form method="get" className="form-panel section-stack">
@@ -58,6 +58,10 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
       <GuestMediaList media={attachments?.data?.filter((item) => item.contribution_id === row.id).map((item) => ({
         ...item, archive: archive.error ? 'unknown' as const : locations.get(item.id),
       })) ?? []} admin />
+      {row.status === 'pending' && <div className="flex flex-wrap gap-2">
+        {row.day_id && <ActionForm action={reviewContribution.bind(null, row.id, 'approved')} submit="Freigeben">{null}</ActionForm>}
+        <ActionForm action={reviewContribution.bind(null, row.id, 'rejected')} submit="Ablehnen" secondary>{null}</ActionForm>
+      </div>}
       <details className="section-stack">
         <summary className="cursor-pointer py-2 font-semibold">Beitrag bearbeiten und prüfen</summary>
         <ActionForm action={processContribution.bind(null, row.id)} submit="Änderungen speichern">

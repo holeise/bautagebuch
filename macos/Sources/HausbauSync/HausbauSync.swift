@@ -195,9 +195,9 @@ struct HausbauSync: App {
     @StateObject private var model = SyncModel()
 
     var body: some Scene {
-        MenuBarExtra("Unser Hausbau Sync", systemImage: "house.and.flag") {
+        MenuBarExtra("Casa del Holei Sync", systemImage: "house.and.flag") {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Unser Hausbau Sync").font(.title2)
+                Text("Casa del Holei Sync").font(.title2)
                 if !model.connected {
                     TextField("HTTPS-Adresse der Web-App", text: $model.address)
                     SecureField("Verbindungscode", text: $model.code)

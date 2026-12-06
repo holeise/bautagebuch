@@ -4,6 +4,7 @@ import { AccessRequired } from '@/components/access-required'
 import { EmptyState } from '@/components/empty-state'
 import { JournalCards } from '@/components/journal-content'
 import { getJournalAccess, readDays } from '@/lib/journal'
+import { readCasaCards } from '@/lib/casa-media'
 import { isJournalDate } from '@/lib/journal-fields'
 
 export const metadata: Metadata = { title: 'Bautagebuch' }
@@ -51,6 +52,7 @@ export default async function Journal({ searchParams }: { searchParams: Promise<
     offset: (page - 1) * limit, limit: limit + 1, search: search || null, phase: phase || null, trade: trade || null,
   })
   const results = data?.slice(0, limit) ?? []
+  const cards = await readCasaCards(access, results)
   const activeDates = new Set(results.map((day) => day.day_date))
   const query = new URLSearchParams({ ansicht: mode, monat: month, von: start, bis: end, suche: search, phase, gewerk: trade })
   function pageLink(value: number) {
@@ -106,7 +108,7 @@ export default async function Journal({ searchParams }: { searchParams: Promise<
       </div>
     </section>}
     {!error && results.length === 0 && <EmptyState icon={BookOpen} title="Keine Bautage in dieser Ansicht" />}
-    <JournalCards days={results} />
+    <JournalCards days={results} details={cards} />
     <div className="flex flex-wrap gap-4">
       {page > 1 && <a className="button button-secondary" href={pageLink(page - 1)}>Vorherige Seite</a>}
       {data && data.length > limit && <a className="button button-secondary" href={pageLink(page + 1)}>Nächste Seite</a>}

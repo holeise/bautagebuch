@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 swift build -c release
 product_path="$(swift build -c release --show-bin-path)"
-bundle="$PWD/dist/Unser Hausbau Sync.app"
+bundle="$PWD/dist/Casa del Holei Sync.app"
 mkdir -p "$bundle/Contents/MacOS"
 install -m 755 "$product_path/HausbauSync" "$bundle/Contents/MacOS/HausbauSync"
 cat > "$bundle/Contents/Info.plist" <<'PLIST'
@@ -13,7 +13,7 @@ cat > "$bundle/Contents/Info.plist" <<'PLIST'
 <plist version="1.0"><dict>
   <key>CFBundleExecutable</key><string>HausbauSync</string>
   <key>CFBundleIdentifier</key><string>de.unserhausbau.sync</string>
-  <key>CFBundleName</key><string>Unser Hausbau Sync</string>
+  <key>CFBundleName</key><string>Casa del Holei Sync</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>CFBundleVersion</key><string>1</string>

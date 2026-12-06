@@ -1,3 +1,4 @@
+import { listDayMedia } from '@/app/actions/media'
 import { readAdminInlineMedia } from '@/lib/inline-media'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -21,12 +22,13 @@ export default async function EditJournal({ params }: { params: Promise<{ id: st
   if (!result.data) notFound()
   const { title, day_date, summary, phase, trade, weather, work_done, moments, open_issues, next_steps, blocks, version } = result.data
 
-  const [{ media, error: mediaError }, work, tasks, defects, costs] = await Promise.all([
+  const [{ media, error: mediaError }, work, tasks, defects, costs, attached] = await Promise.all([
     readAdminInlineMedia(access, id),
     client.from('helper_work_report').select('helper_id, helper_name, minutes').eq('project_id', projectId).eq('day_id', id).order('helper_name'),
     client.from('project_tasks').select('id, title, contact_id').eq('project_id', projectId).eq('day_id', id).order('title'),
     client.from('defects').select('id, title, contact_id').eq('project_id', projectId).eq('day_id', id).order('title'),
     client.from('budget_positions').select('id, title, contact_id').eq('project_id', projectId).eq('day_id', id).order('title'),
+    listDayMedia(id),
   ])
   const contacts = Array.from(new Set([...(tasks.data ?? []), ...(defects.data ?? []), ...(costs.data ?? [])]
     .flatMap((item) => item.contact_id ? [item.contact_id] : [])))
@@ -38,7 +40,7 @@ export default async function EditJournal({ params }: { params: Promise<{ id: st
     <h1>Bautag bearbeiten</h1>
     {mediaError && <p className="notice notice-error" role="alert">Die Medienliste konnte nicht geladen werden.</p>}
     <JournalEditor id={id} initial={{ title, day_date, summary, phase, trade, weather, work_done, moments, open_issues, next_steps, blocks }}
-      media={media} initialVersion={version} publishedVersion={published.data?.published_version ?? null} />
+      media={media} attached={attached.media} initialVersion={version} publishedVersion={published.data?.published_version ?? null} />
     <section className="form-panel section-stack">
       <h2>Verknüpfungen zu diesem Bautag</h2>
       <div className="flex flex-wrap gap-3">

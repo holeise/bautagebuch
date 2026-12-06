@@ -19,10 +19,9 @@ export const getVisitor = cache(async () => {
 })
 
 export const getReadingAccess = cache(async () => {
-  const visitor = await getVisitor()
-  if (visitor?.scope === 'project') return { kind: 'visitor', ...visitor } as const
-  const admin = await getProjectAdmin()
+  const [admin, visitor] = await Promise.all([getProjectAdmin(), getVisitor()])
   if (admin.status === 'admin') return { kind: 'admin', ...admin } as const
+  if (visitor?.scope === 'project') return { kind: 'visitor', ...visitor } as const
   if (visitor) return null
   const client = publicClient()
   const { data } = await client?.rpc('web_access', { p_slug: projectSlug }).maybeSingle() ?? { data: null }

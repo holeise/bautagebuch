@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     rows: rows.map((row) => [row.day_date, row.day_title, row.helper_name, row.phase, row.trade, row.minutes, row.minutes / 60, row.activity]),
   }
   if (format === 'csv') return download(tableCsv(report), 'text/csv; charset=utf-8', 'hausbau-arbeitszeiten.csv')
-  if (format === 'pdf') return download(textPdf('Unser Hausbau · Arbeitszeiten', [{
+  if (format === 'pdf') return download(textPdf('Casa del Holei · Arbeitszeiten', [{
     title: `Gesamtzeit ${formatMinutes(rows.reduce((sum, item) => sum + item.minutes, 0))}`,
     lines: rows.map((row) => `${formatDate(row.day_date)} · ${row.day_title} · ${row.helper_name} · ${formatMinutes(row.minutes)}${row.activity ? ' · ' + row.activity : ''}`),
   }]), 'application/pdf', 'hausbau-arbeitszeiten.pdf')

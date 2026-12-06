@@ -13,7 +13,7 @@ import { requireProjectAdmin } from '@/lib/project'
 import { parseAnnotations } from '@/lib/photo-annotations'
 import type { FormState } from '@/lib/form-state'
 
-export async function startPhoto(id: string, name: string, mime: string, size: number, dayId: string | null, checksum?: string, fallback = false) {
+export async function startPhoto(id: string, name: string, mime: string, size: number, dayId: string | null, checksum?: string, fallback = false, fromJournal = false) {
   const { client, projectId } = await requireProjectAdmin()
   if (!isUuid(id) || typeof name !== 'string' || name.trim().length === 0 || name.length > 200 ||
     (!photoTypes.includes(mime as PhotoType) && !isProjectVideo(mime)) || !Number.isInteger(size) || size < 1 || size > (isProjectVideo(mime) ? adminVideoLimit : photoLimit) ||
@@ -24,11 +24,24 @@ export async function startPhoto(id: string, name: string, mime: string, size: n
     const { data: duplicate } = await client.from('archive_assets').select('source_id')
       .eq('project_id', projectId).eq('source_kind', 'photo').eq('sha256', checksum)
       .eq('original_bytes', size).eq('eligible', true).limit(1).maybeSingle()
-    if (duplicate) return { saved: true, duplicate: duplicate.source_id }
+    if (duplicate) {
+      if (!fromJournal || !dayId) return { saved: true, duplicate: duplicate.source_id }
+      const { data: item } = await client.from('project_media').select('day_id')
+        .eq('project_id', projectId).eq('id', duplicate.source_id).maybeSingle()
+      if (item?.day_id === dayId) return { saved: true }
+      if (item?.day_id === null) {
+        const { data: attached } = await client.rpc('edit_day_media', {
+          p_project: projectId, p_day: dayId, p_media: duplicate.source_id, p_operation: 'attach', p_caption: null,
+        })
+        if (attached) return { saved: true }
+      }
+      return { error: 'Das Original ist bereits gespeichert. Prüfe seine Zuordnung unter Fotos und Videos.' }
+    }
   }
-  const { data: existing, error: lookupError } = await client.from('project_media').select('status, created_at')
+  const { data: existing, error: lookupError } = await client.from('project_media').select('status, created_at, day_id')
     .eq('project_id', projectId).eq('id', id).maybeSingle()
   if (lookupError) return { error: 'Der Upload konnte nicht vorbereitet werden.' }
+  if (existing && existing.day_id !== dayId) return { error: 'Die Upload-Reservierung gehört zu einem anderen Bautag.' }
   if (existing?.status === 'ready' || existing?.status === 'original_only') return { saved: true }
   if (existing && Date.parse(existing.created_at) < Date.now() - 45 * 60 * 1000) {
     return { error: 'Diese Upload-Reservierung ist abgelaufen. Wähle die Datei neu aus.' }
@@ -36,6 +49,7 @@ export async function startPhoto(id: string, name: string, mime: string, size: n
   if (!existing) {
     const { error } = await client.from('project_media').insert({
       id, project_id: projectId, day_id: dayId, original_name: name.trim(), original_mime: mime as ProjectMediaType, original_bytes: size, resumable: size > uploadChunkBytes,
+      ...(fromJournal && dayId ? { share_with_day: true } : {}),
     })
     if (error) return { error: error.message.startsWith('archive_')
       ? 'Das Datei- oder Projektlimit ist erreicht. Prüfe die Einstellungen unter iCloud & Speicher.'
@@ -158,4 +172,28 @@ export async function saveGuestAnnotations(id: string, value: unknown, confirmed
   revalidatePath('/bautagebuch', 'layout')
   revalidatePath('/galerie')
   return { success: 'Markierungen gespeichert.' }
+}
+
+export async function listDayMedia(day: string) {
+  const { client, projectId } = await requireProjectAdmin()
+  if (!isUuid(day)) return { media: [], error: 'Ungültiger Bautag.' }
+  const { data, error } = await client.from('project_media')
+    .select('id, caption, original_name, original_mime, status, is_published, is_cover, share_with_day, day_cover_requested')
+    .eq('project_id', projectId).eq('day_id', day).neq('status', 'pending').order('position').order('created_at', { ascending: false }).order('id')
+  return { media: data ?? [], error: error ? 'Die Medienliste konnte nicht geladen werden.' : undefined }
+}
+
+export async function editDayMedia(day: string, asset: string, operation: string, caption: string | null = null) {
+  const { client, projectId } = await requireProjectAdmin()
+  if (!isUuid(day) || !isUuid(asset) || !['detach', 'cover', 'caption', 'earlier', 'later'].includes(operation)) {
+    return { error: 'Ungültige Medienaktion.' }
+  }
+  const { data, error } = await client.rpc('edit_day_media', {
+    p_project: projectId, p_day: day, p_media: asset, p_operation: operation, p_caption: caption,
+  })
+  if (error || !data) return { error: operation === 'detach'
+    ? 'Das Medium konnte nicht gelöst werden. Entferne zuerst seine Verknüpfungen in den Berichtsblöcken.'
+    : 'Die Änderung am Medium konnte nicht gespeichert werden.' }
+  revalidatePath('/galerie')
+  return { success: 'Medium aktualisiert.' }
 }

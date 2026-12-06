@@ -60,13 +60,21 @@ export async function saveJournalDraft(id: string, version: number, draft: Journ
 export async function changePublication(id: string, version: number, publish: boolean): Promise<FormState> {
   const { client, projectId } = await requireProjectAdmin()
   if (!uuid.test(id) || !Number.isInteger(version) || typeof publish !== 'boolean') return { error: 'Ungültiger Bautag.' }
-  const { data, error } = await client.rpc('change_journal_publication', {
-    p_project_id: projectId, p_day_id: id, p_version: version, p_publish: publish,
-  })
+  let result = publish
+    ? await client.rpc('publish_mobile_day', { p_project: projectId, p_day: id, p_version: version })
+    : await client.rpc('change_journal_publication', { p_project_id: projectId, p_day_id: id, p_version: version, p_publish: false })
+  if (publish && result.error?.code === 'PGRST202') {
+    result = await client.rpc('change_journal_publication', {
+      p_project_id: projectId, p_day_id: id, p_version: version, p_publish: true,
+    })
+  }
+  const { data, error } = result
+  if (error?.code === '23514') return { error: 'Ein zur Freigabe ausgewähltes Foto ist einem privaten Mangel zugeordnet.' }
   if (error?.code === '22023') return { error: 'Wähle für jeden Medienblock freigegebene Medien dieses Bautags aus.' }
   if (error || !data) return { error: 'Die Freigabe konnte nicht geändert werden. Prüfe, ob die aktuelle Fassung gespeichert ist.' }
   revalidatePath('/')
   revalidatePath('/bautagebuch')
+  revalidatePath('/galerie')
   revalidatePath('/admin/bautagebuch')
   return { success: publish ? 'Gespeicherte Fassung für eingeladene Besucher veröffentlicht.' : 'Veröffentlichung zurückgenommen.' }
 }
@@ -79,6 +87,19 @@ export async function deleteJournalDay(id: string, _: FormState, values: FormDat
   if (error || !data) return { error: 'Der Bautag konnte nicht gelöscht werden.' }
   revalidatePath('/')
   revalidatePath('/bautagebuch')
+  revalidatePath('/galerie')
   revalidatePath('/admin/bautagebuch')
   redirect('/admin/bautagebuch')
+}
+
+export async function ensureMobileDraft(id: string, date: string, title: string) {
+  const { client, projectId } = await requireProjectAdmin()
+  if (!uuid.test(id) || !isJournalDate(date) || typeof title !== 'string' || !title.trim() || title.length > 160) {
+    return { error: 'Gib ein Datum und einen Titel für den Bautag ein.' }
+  }
+  const { data, error } = await client.rpc('ensure_mobile_draft', {
+    p_project: projectId, p_day: id, p_date: date, p_title: title.trim(),
+  })
+  if (error || data === null) return { error: 'Der Entwurf konnte nicht angelegt werden. Prüfe, ob das SQL-Upgrade ausgeführt wurde.' }
+  return { version: data }
 }

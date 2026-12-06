@@ -4,7 +4,7 @@ export const metadata: Metadata = { title: 'App installieren' }
 
 export default function InstallPage() {
   return <section className="form-panel section-stack">
-    <h1>Unser Hausbau installieren</h1>
+    <h1>Casa del Holei installieren</h1>
     <p>Öffne diese Adresse in Safari auf deinem iPhone oder iPad.</p>
     <ol className="ml-5 list-decimal space-y-3">
       <li>Tippe auf „Teilen“.</li>

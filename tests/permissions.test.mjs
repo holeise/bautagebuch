@@ -920,6 +920,90 @@ test('Der Mac kann seinen iCloud-Hinweis aktualisieren. Die Cloud-Bestätigung b
   })
 })
 
+test('Upgrade 026–028 erhält Bestandsdaten und beschränkt gemeinsame Zugänge, Galerie und Bautagsfreigabe', async () => {
+  const before = await values('select phase, progress, is_published from public.project_public_settings where project_id = $1', [project])
+  await db.exec(await readFile(new URL('../supabase/upgrade_phase_4.sql', import.meta.url), 'utf8'))
+  assert.deepEqual(await values('select phase, progress, is_published from public.project_public_settings where project_id = $1', [project]), before)
+  assert.deepEqual(await values('select name from public.project_public_settings where project_id = $1', [project]), [{ name: 'Casa del Holei' }])
+  assert.deepEqual(await values('select name from public.project_public_settings where project_id = $1', [otherProject]), [{ name: 'Anderer Entwurf' }])
+  await db.query("update public.web_publication set mode = 'private' where project_id = $1", [project])
+
+  const day = 'f0000000-0000-4000-8000-000000000001'
+  const asset = 'f0000000-0000-4000-8000-000000000002'
+  const privateAsset = 'f0000000-0000-4000-8000-000000000003'
+  const seed = 'f0000000-0000-4000-8000-000000000004'
+  const contribution = 'f0000000-0000-4000-8000-000000000005'
+  const token = 'S'.repeat(43)
+  const secret1 = 'T'.repeat(43)
+  const secret2 = 'U'.repeat(43)
+  const create = "select public.manage_shared_invite($1,'create',$2,sha256(convert_to($3,'UTF8'))) as ok"
+  const selectGallery = "select id from public.read_casa_gallery('unser-hausbau',$1,$2,null,null,0,20)"
+  const selectCards = "select cover_id,photo_count,contribution_count from public.read_casa_day_cards('unser-hausbau',$1,$2)"
+  const publish = 'select public.publish_mobile_day($1,$2,$3) as ok'
+  const submit = 'select public.submit_visitor_contribution($1,$2,$3,null,$4,$5) as result'
+
+  await asRole('authenticated', otherAdmin, async () => {
+    assert.deepEqual(await values(create, [project, seed, token]), [{ ok: false }])
+    assert.deepEqual(await values('select * from public.read_shared_invite($1)', [project]), [])
+    assert.deepEqual(await values(selectGallery, [null, day]), [])
+  })
+  await asRole('authenticated', admin, async () => {
+    assert.deepEqual(await values(create, [project, seed, token]), [{ ok: true }])
+    assert.deepEqual(await values(create, [project, seed, 'R'.repeat(43)]), [{ ok: false }])
+    await denied('select token_hash from public.visitor_invites')
+    assert.deepEqual(await values('select seed,revoked_at from public.read_shared_invite($1)', [project]), [{ seed, revoked_at: null }])
+    const ensure = 'select public.ensure_mobile_draft($1,$2,$3,$4) as version'
+    assert.deepEqual(await values(ensure, [project, day, '2026-07-07', 'Mobil erfasster Bautag']), [{ version: 1 }])
+    assert.deepEqual(await values(ensure, [project, day, '2026-07-07', 'Wiederholung']), [{ version: 1 }])
+    for (const [id, staged] of [[asset, true], [privateAsset, false]]) {
+      await db.query("insert into public.project_media(id,project_id,day_id,original_name,original_mime,original_bytes,share_with_day) values ($1,$2,$3,'test.jpg','image/jpeg',96,$4)", [id, project, day, staged])
+      await db.query("update public.project_media set status='ready',preview_bytes=75 where id=$1", [id])
+    }
+    assert.deepEqual(await values('select eligible from public.archive_assets where project_id = $1 and source_id = $2', [project, asset]), [{ eligible: true }])
+    assert.deepEqual(await values("select public.edit_day_media($1,$2,$3,'cover',null) as ok", [project, day, asset]), [{ ok: true }])
+    assert.deepEqual(await values(publish, [project, day, 0]), [{ ok: false }])
+  })
+  await asRole('anon', null, async () => {
+    await denied('select * from public.read_shared_invite($1)', [project])
+    await denied(publish, [project, day, 1])
+    await denied("select * from public.casa_visible_media('unser-hausbau',null,true,null)")
+    for (const secret of [secret1, secret2]) {
+      assert.deepEqual(await values('select public.exchange_visitor_invite($1,$2) as scope', [token, secret]), [{ scope: 'project' }])
+      assert.deepEqual(await values('select public.visitor_is_shared($1) as shared', [secret]), [{ shared: true }])
+      assert.deepEqual(await values(selectGallery, [secret, day]), [])
+    }
+    assert.deepEqual(await values(selectGallery, [null, day]), [])
+  })
+  await asRole('authenticated', admin, async () => {
+    assert.deepEqual(await values(publish, [project, day, 1]), [{ ok: true }])
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values(selectGallery, [secret1, day]), [{ id: asset }])
+    assert.deepEqual(await values(selectCards, [secret2, [day]]), [{ cover_id: asset, photo_count: 1, contribution_count: 0 }])
+    assert.deepEqual(await values(selectGallery, [null, day]), [])
+    await assert.rejects(values(submit, [secret1, contribution, day, '', 'Kommentar']), { code: '22023' })
+    assert.deepEqual(await values(submit, [secret1, contribution, day, 'Bauteam', 'Kommentar']), [{ result: 'saved' }])
+    assert.deepEqual(await values('select * from public.read_day_contributions($1,$2)', [secret2, day]), [])
+  })
+  await asRole('authenticated', admin, async () => {
+    await db.query("update public.visitor_contributions set status='approved' where id=$1", [contribution])
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values('select author_name,message from public.read_day_contributions($1,$2)', [secret2, day]), [{ author_name: 'Bauteam', message: 'Kommentar' }])
+    assert.deepEqual(await values(selectCards, [secret2, [day]]), [{ cover_id: asset, photo_count: 1, contribution_count: 1 }])
+  })
+  await asRole('authenticated', admin, async () => {
+    assert.deepEqual(await values("select public.manage_shared_invite($1,'revoke',null,null) as ok", [project]), [{ ok: true }])
+  })
+  await asRole('anon', null, async () => {
+    for (const secret of [secret1, secret2]) {
+      assert.deepEqual(await values('select public.visitor_access($1) as scope', [secret]), [{ scope: null }])
+      assert.deepEqual(await values(selectGallery, [secret, day]), [])
+    }
+    assert.deepEqual(await values('select public.exchange_visitor_invite($1,$2) as scope', [token, secret1]), [{ scope: null }])
+  })
+})
+
 test('Rollenänderungen sind idempotent und eine Einladung ersetzt keinen bestätigten letzten Admin', async () => {
   await asRole('authenticated', admin, async () => {
     const add = async (email) => (await values('select public.add_project_admin($1, $2) as result', [project, email]))[0].result
