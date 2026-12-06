@@ -29,6 +29,7 @@ await db.exec(`
 `)
 await db.exec(await readFile(new URL('../../supabase/migrations/20261206000100_phase_1.sql', import.meta.url), 'utf8'))
 await db.exec(await readFile(new URL('../../supabase/migrations/20261206000200_private_access.sql', import.meta.url), 'utf8'))
+await db.exec(await readFile(new URL('../../supabase/migrations/20261206000300_journal.sql', import.meta.url), 'utf8'))
 await db.query('insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())', [adminId, admin.email])
 await db.query("insert into public.projects (id, slug) values ($1, 'unser-hausbau')", [projectId])
 await db.query("insert into public.project_public_settings (project_id, name) values ($1, 'Regressionstest')", [projectId])
@@ -36,7 +37,7 @@ await db.query('insert into public.project_members (project_id, user_id) values 
 
 function newSession() {
   const expiry = Math.floor(Date.now() / 1000) + 3600
-  const json = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const json = (value) => Buffer.from(JSON.stringify(value, (key, val) => key === 'day_date' && typeof val === 'string' ? val.slice(0, 10) : val)).toString('base64url')
   const accessToken = [
     json({ typ: 'JWT', alg: 'HS256' }),
     json({ sub: adminId, exp: expiry, session_id: randomUUID() }),
@@ -68,7 +69,7 @@ async function handle(request, response) {
   const token = request.headers.authorization?.replace(/^Bearer /, '')
   function send(status, value) {
     response.writeHead(status, { 'Content-Type': 'application/json' })
-    response.end(value === undefined ? undefined : JSON.stringify(value))
+    response.end(value === undefined ? undefined : JSON.stringify(value, (key, val) => key === 'day_date' && typeof val === 'string' ? val.slice(0, 10) : val))
   }
   async function body() {
     const chunks = []
@@ -82,7 +83,7 @@ async function handle(request, response) {
       on conflict (project_id) do update set
         name = excluded.name, description = '', phase = '', progress = null, is_published = false
     `, [projectId])
-    await db.query('delete from public.visitor_invites')
+    await db.exec('delete from public.visitor_invites; delete from public.journal_days;')
     activeSessions.clear()
     refreshSessions.clear()
     return send(204)
@@ -128,6 +129,16 @@ async function handle(request, response) {
     const rpc = {
       '/rest/v1/rpc/visitor_access': ['select public.visitor_access($1) as result', ['p_secret'], true],
       '/rest/v1/rpc/exchange_visitor_invite': ['select public.exchange_visitor_invite($1, $2) as result', ['p_token', 'p_secret'], true],
+      '/rest/v1/rpc/read_visitor_days': [
+        'select * from public.read_visitor_days($1, $2, $3, $4, $5, $6, $7, $8, $9)',
+        ['p_secret', 'p_day_id', 'p_before', 'p_after', 'p_offset', 'p_limit', 'p_query', 'p_phase', 'p_trade'], false,
+      ],
+      '/rest/v1/rpc/count_visitor_days': ['select public.count_visitor_days($1) as result', ['p_secret'], true],
+      '/rest/v1/rpc/read_visitor_day': ['select * from public.read_visitor_day($1, $2)', ['p_secret', 'p_day_id'], false],
+      '/rest/v1/rpc/change_journal_publication': [
+        'select public.change_journal_publication($1, $2, $3, $4) as result',
+        ['p_project_id', 'p_day_id', 'p_version', 'p_publish'], true,
+      ],
       '/rest/v1/rpc/read_visitor_project': ['select * from public.read_visitor_project($1)', ['p_secret'], false],
     }[pathname]
     if (rpc) {
@@ -163,6 +174,58 @@ async function handle(request, response) {
       `, [name, description, phase, progress, is_published, id]))
       return send(200, rows)
     }
+  }
+  const equals = (key) => searchParams.get(key)?.replace(/^eq\./, '') ?? null
+  const sendRows = (rows) => send(200, request.headers.accept === 'application/vnd.pgrst.object+json' ? rows[0] : rows)
+  const project = equals('project_id')
+  const id = equals('id')
+  if (pathname === '/rest/v1/journal_publications') {
+    const { rows } = await projectQuery(authenticated, (tx) => tx.query(`
+      select * from public.journal_publications
+      where project_id = $1 and ($2::uuid is null or day_id = $2) order by day_date desc`,
+    [project, equals('day_id')]))
+    if (request.method === 'HEAD') {
+      response.writeHead(200, { 'Content-Range': `*/${rows.length}` })
+      return response.end()
+    }
+    return sendRows(rows)
+  }
+
+  if (pathname === '/rest/v1/visitor_invites') {
+    const input = request.method === 'GET' ? {} : await body()
+    const { rows } = await projectQuery(authenticated, (tx) => {
+      if (request.method === 'POST') return tx.query(`
+        insert into public.visitor_invites (project_id, label, scope, token_hash, expires_at, day_id)
+        values ($1, $2, $3, $4::text::bytea, $5, $6)`,
+      [input.project_id, input.label, input.scope, input.token_hash, input.expires_at, input.day_id])
+      if (request.method === 'PATCH') return tx.query(`
+        update public.visitor_invites set revoked_at = $1
+        where project_id = $2 and id = $3 returning id`, [input.revoked_at, project, id])
+      return tx.query(`
+        select id, label, scope, expires_at, revoked_at from public.visitor_invites
+        where project_id = $1 order by created_at desc`, [project])
+    })
+    return sendRows(rows)
+  }
+
+  if (pathname === '/rest/v1/journal_days') {
+    const input = ['POST', 'PATCH'].includes(request.method) ? await body() : {}
+    const { rows } = await projectQuery(authenticated, (tx) => {
+      if (request.method === 'POST') return tx.query(`
+        insert into public.journal_days (project_id, day_date, title) values ($1, $2, $3) returning id`,
+      [input.project_id, input.day_date, input.title])
+      if (request.method === 'PATCH') return tx.query(`
+        update public.journal_days set day_date = $1, title = $2, summary = $3, phase = $4, trade = $5, weather = $6,
+          work_done = $7, moments = $8, open_issues = $9, next_steps = $10, blocks = $11
+        where project_id = $12 and id = $13 and version = $14 returning version`,
+      [input.day_date, input.title, input.summary, input.phase, input.trade, input.weather, input.work_done,
+        input.moments, input.open_issues, input.next_steps, JSON.stringify(input.blocks), project, id, equals('version')])
+      if (request.method === 'DELETE') return tx.query('delete from public.journal_days where project_id = $1 and id = $2 returning id', [project, id])
+      return tx.query(`
+        select * from public.journal_days where project_id = $1 and ($2::uuid is null or id = $2)
+        order by day_date desc, id`, [project, id])
+    })
+    return sendRows(rows)
   }
   return send(404, { message: `Unhandled fixture request ${request.method} ${pathname}` })
 }

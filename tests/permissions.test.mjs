@@ -168,6 +168,123 @@ test('private Einladungen erzwingen Projektscope, Ablauf, RLS und sofortigen Wid
   })
 })
 
+test('Bautage bleiben als Entwurf privat und Einzelzugänge sehen genau einen veröffentlichten Bautag', async () => {
+  await db.exec(await readFile(new URL('../supabase/migrations/20261206000300_journal.sql', import.meta.url), 'utf8'))
+  let id
+  let second
+  const token = 'i'.repeat(43)
+  const secret = 'j'.repeat(43)
+  const projectSecret = 'd'.repeat(43)
+  const visitorRead = (credential, dayId) => values('select * from public.read_visitor_day($1, $2)', [credential, dayId])
+  await asRole('authenticated', admin, async () => {
+    const days = await values(`insert into public.journal_days (project_id, day_date, title) values
+      ($1, '2026-10-12', 'Fundament'), ($1, '2026-12-03', 'Richtfest') returning id`, [project])
+    id = days[0].id
+    second = days[1].id
+    await db.query("update public.journal_days set open_issues = 'Privater Text' where id = $1", [id])
+    await denied('update public.journal_days set version = 200 where id = $1', [id])
+    await assert.rejects(db.query(`update public.journal_days set blocks = '[{"kind":"video","text":"test"}]' where id = $1`, [id]), { code: '23514' })
+    assert.deepEqual(await values('select public.change_journal_publication($1, $2, 1, true) result', [project, id]), [{ result: false }])
+    assert.deepEqual(await values('select public.change_journal_publication($1, $2, 2, true) result', [project, id]), [{ result: true }])
+    await db.query("update public.journal_days set title = 'Neuer Entwurf' where id = $1", [id])
+    await db.query(`insert into public.visitor_invites (project_id, label, scope, token_hash, day_id)
+      values ($1, 'Fundament', 'day', sha256(convert_to($2, 'UTF8')), $3)`, [project, token, id])
+  })
+  await asRole('authenticated', otherAdmin, async () => {
+    assert.deepEqual(await values('select id from public.journal_days'), [])
+    assert.deepEqual(await values('select public.change_journal_publication($1, $2, 3, true) result', [project, id]), [{ result: false }])
+    await assert.rejects(db.query(`insert into public.visitor_invites (project_id, label, scope, token_hash, day_id)
+      values ($1, 'Fremder Tag', 'day', sha256(convert_to($2, 'UTF8')), $3)`, [otherProject, 'k'.repeat(43), id]), { code: '23503' })
+  })
+  await asRole('anon', null, async () => {
+    await denied('select * from public.journal_days')
+    await denied('select * from public.journal_publications')
+    await denied('select public.change_journal_publication($1, $2, 3, true)', [project, id])
+    assert.deepEqual(await visitorRead(projectSecret, second), [])
+    const [day] = await visitorRead(projectSecret, id)
+    assert.equal(day.title, 'Fundament')
+    assert.equal('open_issues' in day, false)
+    assert.deepEqual(await values('select public.exchange_visitor_invite($1, $2) as scope', [token, secret]), [{ scope: 'day' }])
+    assert.deepEqual(await visitorRead(secret, second), [])
+    assert.deepEqual(await values('select * from public.read_visitor_project($1)', [secret]), [])
+    assert.equal((await visitorRead(secret, id))[0].title, 'Fundament')
+  })
+  await asRole('authenticated', admin, async () => {
+    assert.deepEqual(await values('select public.change_journal_publication($1, $2, 1, true) result', [project, second]), [{ result: true }])
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await visitorRead(secret, second), [])
+    assert.equal((await visitorRead(projectSecret, second))[0].title, 'Richtfest')
+    const days = await values("select title from public.read_visitor_days($1, null, null, null, 0, 30, 'richt', null, null)", [projectSecret])
+    assert.deepEqual(days, [{ title: 'Richtfest' }])
+  })
+  await asRole('authenticated', admin, async () => {
+    assert.deepEqual(await values('select public.change_journal_publication($1, $2, 3, false) result', [project, id]), [{ result: true }])
+    await db.query('delete from public.journal_days where id = $1', [second])
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await visitorRead(secret, id), [])
+    assert.deepEqual(await visitorRead(projectSecret, second), [])
+  })
+})
+
+test('Foto-Originale bleiben privat und die Vorschau folgt der Freigabe und dem Sitzungswiderruf', async () => {
+  await db.exec(`
+    create schema storage;
+    create table storage.buckets (
+      id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]
+    );
+    create table storage.objects (bucket_id text, name text);
+    alter table storage.objects enable row level security;
+    grant usage on schema storage to anon, authenticated;
+    grant select, insert, update on storage.objects to anon, authenticated;
+  `)
+  await db.exec(await readFile(new URL('../supabase/migrations/20261206000400_media.sql', import.meta.url), 'utf8'))
+  const media = '30000000-0000-4000-8000-000000000001'
+  const original = project + '/' + media + '/original'
+  const preview = project + '/' + media + '/preview.webp'
+  const secret = 'd'.repeat(43)
+  let day
+  await asRole('authenticated', admin, async () => {
+    day = (await values("select id from public.journal_days where title = 'Neuer Entwurf'"))[0].id
+    await db.query('select public.change_journal_publication($1, $2, 3, true)', [project, day])
+    await db.query(`insert into public.project_media (id, project_id, day_id, original_name, original_mime, original_bytes)
+      values ($1, $2, $3, 'Test.jpg', 'image/jpeg', 940)`, [media, project, day])
+    await denied("insert into storage.objects values ('house-originals', $1)", [otherProject + '/x/original'])
+    await db.query("insert into storage.objects values ('house-originals', $1), ('house-previews', $2)", [original, preview])
+    await assert.rejects(db.query('update public.project_media set is_published = true'), { code: '23514' })
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values('select * from storage.objects'), [])
+    await denied("insert into storage.objects values ('house-originals', $1)", [original])
+    await denied('select id from public.project_media')
+    assert.deepEqual(await values('select public.resolve_visitor_preview($1, $2) as path', [secret, media]), [{ path: null }])
+  })
+  await asRole('authenticated', otherAdmin, async () => {
+    assert.deepEqual(await values('select * from storage.objects'), [])
+    assert.deepEqual(await values('select id from public.project_media'), [])
+  })
+  await asRole('authenticated', admin, async () => {
+    await db.query("update public.project_media set status = 'ready', is_published = true, preview_bytes = 440")
+    assert.equal((await values('select id from public.published_media'))[0].id, media)
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values('select public.resolve_visitor_preview($1, $2) as path', [secret, media]), [{ path: preview }])
+    assert.deepEqual(await values('select * from storage.objects'), [])
+    const [item] = await values('select * from public.read_visitor_media($1, $2, null, 0, 5)', [secret, day])
+    assert.equal(item.id, media)
+    assert.equal('original_name' in item, false)
+  })
+  await asRole('authenticated', admin, async () => {
+    await db.query("update public.visitor_invites set revoked_at = now() where label = 'Familie'")
+    await db.query('delete from public.journal_days where id = $1', [day])
+    assert.deepEqual(await values('select day_id from public.project_media'), [{ day_id: null }])
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values('select public.resolve_visitor_preview($1, $2) as path', [secret, media]), [{ path: null }])
+  })
+})
+
 test('Rollenänderungen sind idempotent und eine Einladung ersetzt keinen bestätigten letzten Admin', async () => {
   await asRole('authenticated', admin, async () => {
     const add = async (email) => (await values('select public.add_project_admin($1, $2) as result', [project, email]))[0].result

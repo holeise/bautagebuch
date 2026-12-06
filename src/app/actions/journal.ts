@@ -1,0 +1,79 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { isJournalDate, journalFields, type JournalDraft } from '@/lib/journal-fields'
+import { requireProjectAdmin } from '@/lib/project'
+import type { FormState } from '@/lib/form-state'
+
+const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
+
+function validDraft(value: JournalDraft) {
+  return value && typeof value.day_date === 'string' && isJournalDate(value.day_date) &&
+    typeof value.title === 'string' && value.title.trim().length > 0 &&
+    Object.entries(journalFields).every(([key, { max }]) => {
+      const field = value[key as keyof typeof journalFields]
+      return typeof field === 'string' && field.length <= max
+    }) &&
+    Array.isArray(value.blocks) && value.blocks.length <= 60 &&
+    value.blocks.every((block) => block && ['text', 'heading', 'quote'].includes(block.kind)
+      && typeof block.text === 'string' && block.text.length <= 4000)
+}
+
+export async function createJournalDay(_: FormState, values: FormData): Promise<FormState> {
+  const { client, projectId } = await requireProjectAdmin()
+  const dayDate = values.get('day_date')
+  const title = values.get('title')
+  if (typeof dayDate !== 'string' || !isJournalDate(dayDate) ||
+    typeof title !== 'string' || !title.trim() || title.length > 160) {
+    return { error: 'Gib ein gültiges Datum und einen Titel ein.' }
+  }
+  const { data, error } = await client.from('journal_days').insert({
+    project_id: projectId, day_date: dayDate, title: title.trim(),
+  }).select('id').single()
+  if (error || !data) return { error: 'Der Bautag konnte nicht angelegt werden.' }
+  revalidatePath('/admin/bautagebuch')
+  redirect(`/admin/bautagebuch/${data.id}`)
+}
+
+export async function saveJournalDraft(id: string, version: number, draft: JournalDraft) {
+  const { client, projectId } = await requireProjectAdmin()
+  if (!uuid.test(id) || !Number.isInteger(version) || version < 1 || !validDraft(draft)) {
+    return { error: 'Prüfe Datum, Titel, Textlängen und Blöcke.' }
+  }
+  const { day_date, title, summary, phase, trade, weather, work_done, moments, open_issues, next_steps, blocks } = draft
+  const { data, error } = await client.from('journal_days')
+    .update({
+      day_date, title, summary, phase, trade, weather, work_done, moments, open_issues, next_steps,
+      blocks: blocks.map(({ kind, text }) => ({ kind, text })),
+    })
+    .eq('id', id).eq('project_id', projectId).eq('version', version).select('version').maybeSingle()
+  if (error) return { error: 'Der Entwurf konnte nicht gespeichert werden. Versuche es erneut.' }
+  if (!data) return { error: 'Der Entwurf wurde inzwischen geändert oder gelöscht. Sichere deinen Text und lade die Seite neu.' }
+  return { version: data.version }
+}
+
+export async function changePublication(id: string, version: number, publish: boolean): Promise<FormState> {
+  const { client, projectId } = await requireProjectAdmin()
+  if (!uuid.test(id) || !Number.isInteger(version) || typeof publish !== 'boolean') return { error: 'Ungültiger Bautag.' }
+  const { data, error } = await client.rpc('change_journal_publication', {
+    p_project_id: projectId, p_day_id: id, p_version: version, p_publish: publish,
+  })
+  if (error || !data) return { error: 'Die Freigabe konnte nicht geändert werden. Prüfe, ob die aktuelle Fassung gespeichert ist.' }
+  revalidatePath('/')
+  revalidatePath('/bautagebuch')
+  revalidatePath('/admin/bautagebuch')
+  return { success: publish ? 'Gespeicherte Fassung für eingeladene Besucher veröffentlicht.' : 'Veröffentlichung zurückgenommen.' }
+}
+
+export async function deleteJournalDay(id: string, _: FormState, values: FormData): Promise<FormState> {
+  const { client, projectId } = await requireProjectAdmin()
+  if (!uuid.test(id) || values.get('confirm') !== 'on') return { error: 'Bestätige die Löschung.' }
+  const { data, error } = await client.from('journal_days').delete()
+    .eq('project_id', projectId).eq('id', id).select('id').maybeSingle()
+  if (error || !data) return { error: 'Der Bautag konnte nicht gelöscht werden.' }
+  revalidatePath('/')
+  revalidatePath('/bautagebuch')
+  revalidatePath('/admin/bautagebuch')
+  redirect('/admin/bautagebuch')
+}

@@ -30,10 +30,10 @@ export async function POST(request: Request) {
   const secret = randomBytes(32).toString('base64url')
   const { data, error } = await client.rpc('exchange_visitor_invite', { p_token: token, p_secret: secret })
   if (error) return NextResponse.json({ error: 'Der Zugang konnte gerade nicht geprüft werden.' }, { status: 503 })
-  if (data !== 'project' && data !== 'upload') {
+  if (data !== 'project' && data !== 'upload' && data !== 'day') {
     return NextResponse.json({ error: 'Der Link ist ungültig, abgelaufen oder vorübergehend gesperrt.' }, { status: 403 })
   }
-  const response = NextResponse.json({ destination: data === 'upload' ? '/beitragen' : '/' })
+  const response = NextResponse.json({ destination: data === 'upload' ? '/beitragen' : data === 'day' ? '/bautagebuch' : '/' })
   response.cookies.set(visitorCookie, secret, visitorCookieOptions)
   return response
 }

@@ -1,3 +1,6 @@
+import type { MediaCard, MediaRow } from '../media-fields'
+import type { JournalCard, JournalDay, JournalDraft, PublishedDay } from '../journal-fields'
+
 export type Milestone = { title: string; date: string | null }
 
 export type PublicProject = {
@@ -18,10 +21,11 @@ export type ProjectAdmin = {
 }
 
 
-export type VisitorScope = 'project' | 'upload'
+export type VisitorScope = 'project' | 'upload' | 'day'
 export type VisitorInvite = {
   id: string
   project_id: string
+  day_id: string | null
   label: string
   scope: VisitorScope
   created_at: string
@@ -39,10 +43,15 @@ type Table<Row, Update = never, Insert = never> = {
 export type Database = {
   public: {
     Tables: {
+      project_media: Table<MediaRow,
+        Partial<Pick<MediaRow, 'day_id' | 'preview_bytes' | 'status' | 'captured_on' | 'caption' | 'position' | 'is_published' | 'is_cover'>>,
+        Pick<MediaRow, 'id' | 'project_id' | 'day_id' | 'original_name' | 'original_mime' | 'original_bytes'>>
+      journal_days: Table<JournalDay, JournalDraft, Pick<JournalDraft, 'title' | 'day_date'> & { project_id: string }>
+      journal_publications: Table<PublishedDay & { project_id: string; published_version: number; published_at: string }>
       visitor_invites: Table<
         VisitorInvite,
         { token_hash?: string; revoked_at?: string | null; expires_at?: string | null },
-        { project_id: string; label: string; scope: VisitorScope; token_hash: string; expires_at: string | null }
+        { project_id: string; label: string; scope: VisitorScope; token_hash: string; expires_at: string | null; day_id?: string | null }
       >
       project_milestones: Table<{ id: string; project_id: string; title: string; milestone_date: string | null; is_published: boolean }>
       projects: Table<{ id: string; slug: string; membership_version: number; created_at: string }>
@@ -51,8 +60,27 @@ export type Database = {
         Partial<ProjectSettings>
       >
     }
-    Views: Record<never, never>
+    Views: {
+      published_media: Table<MediaCard & { project_id: string; day_date: string; position: number }>
+    }
     Functions: {
+      read_visitor_media: {
+        Args: { p_secret: string; p_day_id: string | null; p_media_id: string | null; p_offset: number; p_limit: number }
+        Returns: MediaCard[]
+      }
+      resolve_visitor_preview: { Args: { p_secret: string; p_media_id: string }; Returns: string | null }
+      project_media_usage: { Args: { p_project_id: string }; Returns: number }
+      count_visitor_media: { Args: { p_secret: string }; Returns: number }
+      change_journal_publication: {
+        Args: { p_project_id: string; p_day_id: string; p_version: number; p_publish: boolean }
+        Returns: boolean
+      }
+      read_visitor_days: {
+        Args: { p_secret: string; p_day_id: string | null; p_before: string | null; p_after: string | null; p_offset: number; p_limit: number; p_query: string | null; p_phase: string | null; p_trade: string | null }
+        Returns: JournalCard[]
+      }
+      count_visitor_days: { Args: { p_secret: string }; Returns: number }
+      read_visitor_day: { Args: { p_secret: string; p_day_id: string }; Returns: PublishedDay[] }
       exchange_visitor_invite: { Args: { p_token: string; p_secret: string }; Returns: VisitorScope | null }
       visitor_access: { Args: { p_secret: string }; Returns: VisitorScope | null }
       read_visitor_project: { Args: { p_secret: string }; Returns: PublicProject[] }

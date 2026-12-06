@@ -66,22 +66,26 @@ function InviteLink({ link }: { link: string }) {
   </section>
 }
 
-export function InvitationForm({ action, change = false, revoked = false }: {
+export function InvitationForm({ action, change = false, revoked = false, day }: {
   action: (_: InvitationState, values: FormData) => Promise<InvitationState>
   change?: boolean
   revoked?: boolean
+  day?: { id: string; title: string }
 }) {
   const [state, submit, pending] = useActionState(action, {})
   return <div className="section-stack">
     <form action={submit} className="section-stack">
       {!change && <>
         <label className="field">Interner Name<TextField name="label" required maxLength={100} /></label>
-        <label className="field">Zugang
+        {day ? <>
+          <input type="hidden" name="scope" value="day" /><input type="hidden" name="day" value={day.id} />
+          <p>Nur der Bautag „{day.title}“ wird geteilt.</p>
+        </> : <label className="field">Zugang
           <select className="input" name="scope">
             <option value="project">Bautagebuch und Übersicht</option>
             <option value="upload">Nur Beiträge einreichen</option>
           </select>
-        </label>
+        </label>}
       </>}
       <label className="field">{change ? 'Neues Ablaufdatum' : 'Ablaufdatum'} (optional)
         <TextField name="expires" type="date" />

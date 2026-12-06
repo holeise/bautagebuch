@@ -20,7 +20,7 @@ export function RedeemInvitation() {
           method: 'POST', credentials: 'same-origin', cache: 'no-store', body: token,
         })
         const result = await response.json()
-        if (response.ok && (result.destination === '/' || result.destination === '/beitragen')) {
+        if (response.ok && (result.destination === '/' || result.destination === '/beitragen' || result.destination === '/bautagebuch')) {
           window.location.replace(result.destination)
           return
         }

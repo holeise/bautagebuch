@@ -37,14 +37,23 @@ export async function createInvitation(_: InvitationState, values: FormData): Pr
   const label = values.get('label')
   const scope = values.get('scope')
   const expiresAt = expiry(values.get('expires'))
+  const day = values.get('day')
   if (typeof label !== 'string' || !label.trim() || label.trim().length > 100 ||
-    (scope !== 'project' && scope !== 'upload') || expiresAt === undefined) {
+    (scope !== 'project' && scope !== 'upload' && scope !== 'day') || expiresAt === undefined) {
     return { error: 'Prüfe den Namen, den Zugangsbereich und das Ablaufdatum.' }
   }
 
+  let dayId = null
+  if (scope === 'day') {
+    if (typeof day !== 'string' || !uuid.test(day)) return { error: 'Wähle einen veröffentlichten Bautag.' }
+    const { data } = await client.from('journal_publications').select('day_id')
+      .eq('day_id', day).eq('project_id', projectId).maybeSingle()
+    if (!data) return { error: 'Der Bautag ist nicht veröffentlicht.' }
+    dayId = data.day_id
+  }
   const { link, hash } = generateInvitation(origin)
   const { error } = await client.from('visitor_invites').insert({
-    project_id: projectId, label: label.trim(), scope, token_hash: hash, expires_at: expiresAt,
+    project_id: projectId, label: label.trim(), scope, token_hash: hash, expires_at: expiresAt, day_id: dayId,
   })
   if (error) return { error: 'Der Einladungslink konnte nicht erstellt werden.' }
   revalidatePath('/admin/teilen')

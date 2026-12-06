@@ -1,16 +1,21 @@
 import type { Metadata } from 'next'
 import { changeInvitation, createInvitation } from '@/app/actions/visitor'
 import { InvitationForm } from '@/components/invitation-form'
+import { isUuid } from '@/lib/journal'
 import { formatDate } from '@/lib/format'
 import { requireProjectAdmin } from '@/lib/project'
 
 export const metadata: Metadata = { title: 'Teilen & Einladen' }
 
-export default async function SharePage() {
+export default async function SharePage({ searchParams }: { searchParams: Promise<{ bautag?: string }> }) {
   const { client, projectId } = await requireProjectAdmin()
   const { data, error } = await client.from('visitor_invites')
     .select('id, label, scope, expires_at, revoked_at').eq('project_id', projectId).order('created_at', { ascending: false })
 
+  const { bautag } = await searchParams
+  const day = typeof bautag === 'string' && isUuid(bautag)
+    ? await client.from('journal_publications').select('day_id, title').eq('day_id', bautag).eq('project_id', projectId).maybeSingle()
+    : null
   const now = new Date().toISOString()
   return <div className="page-stack">
     <div className="page-heading">
@@ -19,7 +24,8 @@ export default async function SharePage() {
     </div>
     <section className="form-panel section-stack">
       <h2>Einladungslink erstellen</h2>
-      <InvitationForm action={createInvitation} />
+      {bautag && !day?.data ? <p className="notice notice-error" role="alert">Dieser Bautag ist nicht veröffentlicht.</p>
+        : <InvitationForm action={createInvitation} day={day?.data ? { id: day.data.day_id, title: day.data.title } : undefined} />}
     </section>
     <section className="section-stack">
       <h2>Erstellte Zugänge</h2>
@@ -31,7 +37,7 @@ export default async function SharePage() {
         return <details key={invite.id} className="form-panel">
           <summary className="cursor-pointer py-2 font-semibold">{invite.label} · {revoked ? 'Deaktiviert' : expired ? 'Abgelaufen' : 'Aktiv'}</summary>
           <div className="section-stack">
-            <p>{invite.scope === 'project' ? 'Bautagebuch und Übersicht' : 'Nur Beiträge einreichen'}
+            <p>{invite.scope === 'project' ? 'Bautagebuch und Übersicht' : invite.scope === 'day' ? 'Einzelner Bautag' : 'Nur Beiträge einreichen'}
               {invite.expires_at ? ` · Ablauf am ${formatDate(invite.expires_at)}` : ' · Ohne Ablaufdatum'}</p>
             <InvitationForm action={changeInvitation.bind(null, invite.id)} change revoked={revoked} />
           </div>
