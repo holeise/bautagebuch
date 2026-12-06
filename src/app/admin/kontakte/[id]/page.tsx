@@ -13,13 +13,19 @@ export default async function ContactDetail({ params }: { params: Promise<{ id: 
   const { client, projectId } = await requireProjectAdmin()
   const { id } = await params
   if (!isUuid(id)) notFound()
-  const [{ data, error }, files, positions] = await Promise.all([
+  const [{ data, error }, files, positions, tasks, defects, meetingLinks] = await Promise.all([
     client.from('contacts').select('*').eq('id', id).eq('project_id', projectId).maybeSingle(),
     client.from('project_documents').select('id, original_name, state').eq('project_id', projectId).eq('contact_id', id).order('created_at', { ascending: false }),
     client.from('budget_positions').select('id, title').eq('project_id', projectId).eq('contact_id', id).order('title'),
+    client.from('project_tasks').select('id, title').eq('project_id', projectId).eq('contact_id', id).order('title'),
+    client.from('defects').select('id, title').eq('project_id', projectId).eq('contact_id', id).order('title'),
+    client.from('meeting_contacts').select('meeting_id').eq('project_id', projectId).eq('contact_id', id),
   ])
   if (error) return <p className="notice notice-error" role="alert">Der Kontakt konnte nicht geladen werden.</p>
   if (!data) notFound()
+  const meetingIds = meetingLinks.data?.map((row) => row.meeting_id) ?? []
+  const meetings = meetingIds.length ? await client.from('meetings').select('id, title')
+    .eq('project_id', projectId).in('id', meetingIds).order('meeting_date', { ascending: false }) : null
   const links = [
     { href: phoneHref(data.phone), label: 'Festnetz anrufen' },
     { href: phoneHref(data.mobile), label: 'Mobil anrufen' },
@@ -33,10 +39,17 @@ export default async function ContactDetail({ params }: { params: Promise<{ id: 
       {links.map(({ href, label }) => href && <a href={href} key={label} className="button button-secondary">{label}</a>)}
     </div>
     <section className="form-panel"><ContactForm contact={data} /></section>
-    {Boolean(positions.data?.length) && <section className="form-panel section-stack">
-      <h2>Budgetpositionen</h2>
-      <ul>{positions.data?.map((row) => <li key={row.id}><Link className="text-link" href={`/admin/budget/${row.id}`}>{row.title}</Link></li>)}</ul>
-    </section>}
+    {[positions.error, tasks.error, defects.error, meetingLinks.error, meetings?.error].some(Boolean) &&
+      <p className="notice notice-error" role="alert">Ein Teil der Verknüpfungen konnte nicht geladen werden.</p>}
+    {[
+      { heading: 'Budgetpositionen', path: 'budget', rows: positions.data },
+      { heading: 'Bauaufgaben', path: 'bauzeitenplan', rows: tasks.data },
+      { heading: 'Mängel', path: 'maengel', rows: defects.data },
+      { heading: 'Besprechungen', path: 'besprechungen', rows: meetings?.data },
+    ].map(({ heading, path, rows }) => Boolean(rows?.length) && <section className="form-panel section-stack" key={path}>
+      <h2>{heading}</h2>
+      <ul>{rows?.map((row) => <li key={row.id}><Link className="text-link" href={`/admin/${path}/${row.id}`}>{row.title}</Link></li>)}</ul>
+    </section>)}
     <section className="form-panel section-stack">
       <h2>Dokumente</h2>
       {files.error ? <p className="notice notice-error" role="alert">Die Dokumente konnten nicht geladen werden.</p>

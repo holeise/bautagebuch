@@ -533,6 +533,87 @@ test('Budget und Kontakte sind privat, Teilzahlungen werden exakt verrechnet und
   })
 })
 
+test('Besprechungen und Mängel bleiben privat, Zeitplan verhindert Zyklen und projiziert nur freigegebene Meilensteine', async () => {
+  for (const migration of ['20261206001300_meetings_and_schedule.sql', '20261206001400_defects.sql']) {
+    await db.exec(await readFile(new URL('../supabase/migrations/' + migration, import.meta.url), 'utf8'))
+  }
+  let meeting
+  let first
+  let defect
+  const photo = '30000000-0000-4000-8000-000000000001'
+  await asRole('authenticated', admin, async () => {
+    meeting = (await values("insert into public.meetings (project_id, title, meeting_date) values ($1,'Testbesprechung','2026-03-10') returning id", [project]))[0].id
+    const contact = (await values('select id from public.contacts'))[0].id
+    const update = "select public.save_meeting_detail($1,$2,'Protokoll',date '2026-03-10',time '10:00','Firma','Rohbau','Interner Teilnehmer',array[$3::uuid]) as ok"
+    assert.deepEqual(await values(update, [project, meeting, contact]), [{ ok: true }])
+    const store = 'update public.meetings set notes = $1 where id = $2 and sketch_version = $3 returning sketch_version'
+    assert.deepEqual(await values(store, ['Private Notiz', meeting, 1]), [{ sketch_version: 2 }])
+    assert.deepEqual(await values(store, ['Veraltete Fassung', meeting, 1]), [])
+    const task = `insert into public.project_tasks (project_id, title, start_date, end_date, meeting_id, predecessor_id, milestone, share_milestone)
+      values ($1,$2,'2026-03-10','2026-03-15',$3,$4,true,$5) returning id`
+    first = (await values(task, [project, 'Freigegebener Bauzeiten-Meilenstein', meeting, null, true]))[0].id
+    const next = (await values(task, [project, 'Privater Bauzeiten-Meilenstein', meeting, first, false]))[0].id
+    await assert.rejects(db.query('update public.project_tasks set predecessor_id = $1 where id = $2', [next, first]), { code: '23514' })
+    defect = (await values(`insert into public.defects (project_id, title, reported_date, due_date, task_id)
+      values ($1,'Testmangel','2026-03-10','2026-03-31',$2) returning id`, [project, first]))[0].id
+    const attach = "insert into public.defect_photos(project_id, defect_id, photo_id, stage) values ($1,$2,$3,'before')"
+    await assert.rejects(db.query(attach, [project, defect, photo]), { code: '23514' })
+    await db.query('update public.project_media set is_published = false where id = $1', [photo])
+    await db.query(attach, [project, defect, photo])
+    await assert.rejects(db.query('update public.project_media set is_published = true where id = $1', [photo]), { code: '23514' })
+    await db.query("update public.defects set state = 'accepted' where id = $1", [defect])
+    assert.ok((await values('select closed_date from public.defects where id = $1', [defect]))[0].closed_date)
+    const changes = await values('select state from public.defect_history where defect_id = $1 order by created_at', [defect])
+    assert.deepEqual(changes, [{ state: 'open' }, { state: 'accepted' }])
+    await denied('delete from public.defect_history where defect_id = $1', [defect])
+  })
+  await asRole('authenticated', otherAdmin, async () => {
+    for (const table of ['meetings', 'meeting_contacts', 'project_tasks', 'defects', 'defect_history', 'defect_photos']) {
+      assert.deepEqual(await values(`select * from public.${table}`), [])
+    }
+  })
+  await asRole('anon', null, async () => {
+    for (const table of ['meetings', 'meeting_contacts', 'project_tasks', 'defects', 'defect_history', 'defect_photos']) {
+      await denied(`select * from public.${table}`)
+    }
+    const [visitorView] = await values('select milestones from public.read_visitor_project($1)', ['p'.repeat(43)])
+    const text = JSON.stringify(visitorView)
+    assert.ok(text.includes('Freigegebener Bauzeiten-Meilenstein'))
+    assert.equal(text.includes('Privater Bauzeiten-Meilenstein'), false)
+  })
+})
+
+test('Wetterstandort und Assistenzkontingent sind privat, Wetteränderungen bleiben im Entwurf', async () => {
+  for (const migration of ['20261206001500_weather_and_assistant.sql', '20261206001600_gallery_and_storage_usage.sql']) {
+    await db.exec(await readFile(new URL('../supabase/migrations/' + migration, import.meta.url), 'utf8'))
+  }
+  const day = (await values("select id, version from public.journal_days where title = 'Neuer Bautag'"))[0]
+  const secret = 'p'.repeat(43)
+  await asRole('authenticated', admin, async () => {
+    await db.query('insert into public.project_weather_settings (project_id, latitude, longitude) values ($1, 51, 10)', [project])
+    const sql = "select public.save_day_weather($1,$2,$3,'Bewölkt',8.5,2.1,14.2,'manual','Bewölkt · Manuell') as saved"
+    assert.deepEqual(await values(sql, [project, day.id, day.version]), [{ saved: true }])
+    assert.deepEqual(await values(sql, [project, day.id, day.version]), [{ saved: false }])
+    assert.deepEqual(await values('select source, temperature from public.day_weather'), [{ source: 'manual', temperature: '8.5' }])
+    assert.deepEqual(await values('select public.reserve_assistant_request($1, 2) as ok', [project]), [{ ok: true }])
+    assert.deepEqual(await values('select public.reserve_assistant_request($1, 2) as ok', [project]), [{ ok: false }])
+    assert.ok((await values('select public.project_media_usage($1) as bytes', [project]))[0].bytes > 0)
+  })
+  await asRole('authenticated', otherAdmin, async () => {
+    assert.deepEqual(await values('select * from public.project_weather_settings'), [])
+    assert.deepEqual(await values('select public.reserve_assistant_request($1, 2) as ok', [project]), [{ ok: false }])
+    assert.deepEqual(await values('select public.project_media_usage($1) as bytes', [project]), [{ bytes: 0 }])
+  })
+  await asRole('anon', null, async () => {
+    await denied('select * from public.project_weather_settings')
+    await denied('select * from public.assistant_requests')
+    await denied('select public.reserve_assistant_request($1, 2)', [project])
+    await denied('select public.project_media_usage($1)', [project])
+    assert.deepEqual(await values('select weather from public.read_visitor_day($1,$2)', [secret, day.id]), [{ weather: '' }])
+    assert.deepEqual(await values('select * from public.visitor_guest_gallery($1,0,20)', ['o'.repeat(43)]), [])
+  })
+})
+
 test('Rollenänderungen sind idempotent und eine Einladung ersetzt keinen bestätigten letzten Admin', async () => {
   await asRole('authenticated', admin, async () => {
     const add = async (email) => (await values('select public.add_project_admin($1, $2) as result', [project, email]))[0].result

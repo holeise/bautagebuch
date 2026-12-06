@@ -1,10 +1,9 @@
+import { privateMediaHeaders as headers, streamPrivateMedia } from '@/lib/private-media-response'
 import { isUuid } from '@/lib/journal'
 import { getProjectAdmin } from '@/lib/project'
 import { storageService } from '@/lib/supabase/storage-service'
 import { getVisitor } from '@/lib/visitor'
 import { guestOriginals, guestPreviews, pathForGuestAsset, type GuestPreviewMime } from '@/lib/guest-media-fields'
-
-const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -47,23 +46,5 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
   if (!signedUrl || (mime !== 'image/webp' && mime !== 'video/mp4')) return missing()
 
-  const range = request.headers.get('range')
-  if (range && !/^bytes=(?:\d{1,10}-\d{0,10}|-\d{1,10})$/.test(range)) {
-    return new Response(null, { status: 416, headers })
-  }
-  try {
-    const upstream = await fetch(signedUrl, {
-      headers: range ? { Range: range } : undefined,
-      cache: 'no-store', redirect: 'error', signal: request.signal,
-    })
-    if (!upstream.ok || !upstream.body) return missing()
-    const result = new Headers({ ...headers, 'Content-Type': mime })
-    for (const header of ['Accept-Ranges', 'Content-Range', 'Content-Length']) {
-      const value = upstream.headers.get(header)
-      if (value) result.set(header, value)
-    }
-    return new Response(upstream.body, { status: upstream.status, headers: result })
-  } catch {
-    return missing()
-  }
+  return streamPrivateMedia(request, signedUrl, mime)
 }

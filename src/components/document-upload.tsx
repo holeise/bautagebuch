@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { beginDocument, registerDocument } from '@/app/actions/documents'
 import { uploadDirect } from '@/lib/direct-upload'
-import { documentTypes, type DocumentOwner } from '@/lib/document-fields'
+import { audioTypes, documentTypes, type DocumentOwner } from '@/lib/document-fields'
+import { MeetingAudio } from './meeting-audio'
 import type { FormState } from '@/lib/form-state'
 
 export function DocumentUpload({ owner }: { owner: DocumentOwner }) {
@@ -21,9 +22,10 @@ export function DocumentUpload({ owner }: { owner: DocumentOwner }) {
     setState({})
     try {
       const file = selected.file
-      const start = await beginDocument(owner, selected.id, { name: file.name, size: file.size, mime: file.type })
+      const mime = file.type.split(';')[0]
+      const start = await beginDocument(owner, selected.id, { name: file.name, size: file.size, mime })
       if (start.error) { setState({ error: start.error }); return }
-      if (start.url && !await uploadDirect(start.url, file, file.type, setProgress, start.apiKey)) {
+      if (start.url && !await uploadDirect(start.url, file, mime, setProgress, start.apiKey)) {
         setState({ error: 'Der Upload wurde unterbrochen. Versuche es erneut.' })
         return
       }
@@ -34,8 +36,9 @@ export function DocumentUpload({ owner }: { owner: DocumentOwner }) {
     finally { setBusy(false) }
   }
   return <div className="section-stack">
-    <label className="field">PDF, JPEG oder PNG bis 12 MiB
-      <input type="file" accept={documentTypes.join(',')} disabled={busy} onChange={(event) => {
+    {owner.kind === 'meeting' && <MeetingAudio onRecorded={(file) => setSelected({ file, id: crypto.randomUUID() })} />}
+    <label className="field">{owner.kind === 'meeting' ? 'PDF, JPEG, PNG oder Audio bis 12 MiB' : 'PDF, JPEG oder PNG bis 12 MiB'}
+      <input type="file" accept={(owner.kind === 'meeting' ? [...documentTypes, ...audioTypes] : documentTypes).join(',')} disabled={busy} onChange={(event) => {
         const file = event.target.files?.[0]
         if (file) setSelected({ file, id: crypto.randomUUID() })
         event.target.value = ''

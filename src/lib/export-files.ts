@@ -31,7 +31,7 @@ export async function tableXlsx(tables: ExportTable[]) {
   return new Uint8Array(buffer)
 }
 
-export function textPdf(title: string, sections: { title: string; lines: string[] }[]) {
+export function textPdf(title: string, sections: { title: string; lines: string[] }[], sketch?: Uint8Array) {
   const doc = new jsPDF()
   let y = 24
   function paragraph(text: string, size: number) {
@@ -47,6 +47,12 @@ export function textPdf(title: string, sections: { title: string; lines: string[
     y += 6
     paragraph(section.title, 14)
     for (const line of section.lines) paragraph(line, 10)
+  }
+  if (sketch) {
+    doc.addPage()
+    y = 24
+    paragraph('Skizze', 14)
+    doc.addImage(sketch, 'PNG', 18, y + 4, 174, 130.5)
   }
   for (let page = 1; page <= doc.getNumberOfPages(); page += 1) {
     doc.setPage(page)

@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/empty-state'
 import { formatDate } from '@/lib/format'
 import { getReadingAccess, getVisitor, readDashboard } from '@/lib/visitor'
 import { countDays, readDays } from '@/lib/journal'
-import { readMedia, countMedia } from '@/lib/media'
+import { readMedia, countMedia, countGuestGallery } from '@/lib/media'
 import { MediaGallery } from '@/components/media-gallery'
 import { JournalCards } from '@/components/journal-content'
 import { AccessRequired } from '@/components/access-required'
@@ -24,8 +24,8 @@ export default async function Dashboard() {
     if (visitor?.scope === 'day') redirect('/bautagebuch')
     return <AccessRequired />
   }
-  const [{ data: project, error }, { data: days, error: daysError }, dayCount, { data: photos }, mediaCount, { data: helperTotals }] = await Promise.all([
-    readDashboard(access), readDays(access, { limit: 3 }), countDays(access), readMedia(access, { limit: 6 }), countMedia(access),
+  const [{ data: project, error }, { data: days, error: daysError }, dayCount, { data: photos }, mediaCount, guestCount, { data: helperTotals }] = await Promise.all([
+    readDashboard(access), readDays(access, { limit: 3 }), countDays(access), readMedia(access, { limit: 6 }), countMedia(access), countGuestGallery(access),
     access.kind === 'visitor' ? access.client.rpc('visitor_helper_totals', { p_secret: access.secret }).maybeSingle() : { data: null },
   ])
   const hero = photos?.find((photo) => photo.is_cover) ?? photos?.[0]
@@ -85,9 +85,9 @@ export default async function Dashboard() {
         <p>{helperTotals.helper_count} beteiligte Personen · {formatMinutes(helperTotals.minutes)}</p>
       </section>}
 
+      {mediaCount !== null && guestCount !== null && <p className="panel p-4">{mediaCount + guestCount} freigegebene Fotos und Videos</p>}
       {photos && photos.length > 0 && <section className="section-stack">
         <h2>Neueste Bilder</h2>
-        {mediaCount !== null && <p>{mediaCount} freigegebene Fotos</p>}
         <MediaGallery media={photos} />
       </section>}
 

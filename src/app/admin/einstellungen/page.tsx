@@ -1,3 +1,4 @@
+import { saveWeatherSettings } from '@/app/actions/weather'
 import type { Metadata } from 'next'
 import { saveProjectSettings } from '@/app/actions/admin'
 import { ActionForm } from '@/components/action-form'
@@ -10,6 +11,8 @@ export default async function Settings() {
   const { client, projectId } = await requireProjectAdmin()
   const { data, error } = await client.from('project_public_settings')
     .select('name, description, phase, progress, is_published').eq('project_id', projectId).maybeSingle()
+
+  const { data: weather } = await client.from('project_weather_settings').select('latitude, longitude, provider_enabled').eq('project_id', projectId).maybeSingle()
 
   return (
     <div className="page-stack">
@@ -47,6 +50,18 @@ export default async function Settings() {
           </ActionForm>
         </div>
       )}
+      <details className="form-panel section-stack">
+        <summary className="cursor-pointer min-h-11 font-semibold">Privater Wetterstandort</summary>
+        <ActionForm action={saveWeatherSettings} submit="Standort speichern">
+          <label className="field">Breitengrad<TextField name="latitude" inputMode="decimal" required defaultValue={weather?.latitude ?? ''} /></label>
+          <label className="field">Längengrad<TextField name="longitude" inputMode="decimal" required defaultValue={weather?.longitude ?? ''} /></label>
+          <label className="check-field"><Checkbox name="enabled" defaultChecked={weather?.provider_enabled} />
+            <span>Open-Meteo für die private, nicht kommerzielle Nutzung aktivieren.</span>
+          </label>
+          <p>Beim Wetterabruf werden gerundete Koordinaten und das Bautagsdatum übermittelt.</p>
+        </ActionForm>
+        <a className="text-link" href="https://open-meteo.com/en/terms">Nutzungsbedingungen von Open-Meteo</a>
+      </details>
     </div>
   )
 }

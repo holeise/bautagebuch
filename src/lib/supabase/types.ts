@@ -1,3 +1,7 @@
+import type { WeatherReading, WeatherSource } from '../weather-fields'
+import type { Defect, DefectHistory, DefectPhoto } from '../defect-fields'
+import type { ProjectTask } from '../schedule-fields'
+import type { Meeting } from '../meeting-fields'
 import type { ProjectDocument } from '../document-fields'
 import type { BudgetEntry, BudgetPosition, BudgetSummary, BudgetTotals, InvoiceStatus } from '../budget-fields'
 import type { Contact, ContactFields } from '../contact-fields'
@@ -50,6 +54,16 @@ type Table<Row, Update = never, Insert = never> = {
 export type Database = {
   public: {
     Tables: {
+      project_weather_settings: Table<{ project_id: string; latitude: number; longitude: number; provider_enabled: boolean },
+        { latitude: number; longitude: number; provider_enabled: boolean },
+        { project_id: string; latitude: number; longitude: number; provider_enabled: boolean }>
+      day_weather: Table<WeatherReading & { project_id: string; day_id: string; weather_date: string; updated_at: string }>
+      defects: Table<Defect, Omit<Defect, 'id' | 'project_id' | 'created_at' | 'updated_at'>, Omit<Defect, 'id' | 'created_at' | 'updated_at'>>
+      defect_history: Table<DefectHistory>
+      defect_photos: Table<DefectPhoto, Pick<DefectPhoto, 'stage'>, Omit<DefectPhoto, 'created_at'>>
+      meetings: Table<Meeting, Pick<Meeting, 'notes' | 'sketch' | 'background_id'>, Pick<Meeting, 'project_id' | 'title' | 'meeting_date'>>
+      meeting_contacts: Table<{ project_id: string; meeting_id: string; contact_id: string }>
+      project_tasks: Table<ProjectTask, Omit<ProjectTask, 'project_id' | 'id' | 'created_at'>, Omit<ProjectTask, 'id' | 'created_at'>>
       project_documents: Table<ProjectDocument, Pick<ProjectDocument, 'state'>, Omit<ProjectDocument, 'state' | 'created_at'>>
       budget_settings: Table<{ project_id: string; limit_cents: number }, { limit_cents: number }, { project_id: string; limit_cents: number }>
       budget_positions: Table<BudgetPosition, Omit<BudgetPosition, 'id' | 'created_at' | 'project_id'>, Omit<BudgetPosition, 'id' | 'created_at'>>
@@ -82,6 +96,7 @@ export type Database = {
       budget_summary: Table<BudgetSummary>
       budget_invoice_status: Table<InvoiceStatus>
       helper_work_report: Table<HelperWorkRow>
+      guest_gallery: Table<GuestPreview & { day_date: string }>
       approved_guest_media: Table<GuestPreview>
       published_media: Table<MediaCard & { project_id: string; day_date: string; position: number }>
     }
@@ -106,6 +121,11 @@ export type Database = {
         Args: { p_secret: string; p_id: string; p_operation: string; p_state: GuestState; p_mime: GuestPreviewMime | null; p_bytes: number | null }
         Returns: boolean
       }
+      visitor_guest_gallery: {
+        Args: { p_secret: string; p_offset: number; p_limit: number }
+        Returns: Omit<GuestPreview, 'project_id'>[]
+      }
+      count_visitor_guest_gallery: { Args: { p_secret: string }; Returns: number }
       read_visitor_guest_media: {
         Args: { p_secret: string; p_day_id: string | null; p_asset: string | null }
         Returns: GuestPreview[]
@@ -117,6 +137,17 @@ export type Database = {
       complete_guest_media_cleanup: { Args: { p_operation: string; p_assets: string[] }; Returns: number }
       read_visitor_contributions: { Args: { p_secret: string; p_day_id: string }; Returns: Pick<Contribution, 'id' | 'message'>[] }
       end_visitor_session: { Args: { p_secret: string }; Returns: undefined }
+      save_day_weather: {
+        Args: { p_project: string; p_day: string; p_version: number; p_condition: string; p_temperature: number | null;
+          p_precipitation: number | null; p_wind: number | null; p_source: WeatherSource; p_summary: string }
+        Returns: boolean
+      }
+      reserve_assistant_request: { Args: { p_project: string; p_limit: number }; Returns: boolean }
+      save_meeting_detail: {
+        Args: { p_project: string; p_id: string; p_title: string; p_date: string; p_time: string | null;
+          p_company: string; p_trade: string; p_participants: string; p_contacts: string[] }
+        Returns: boolean
+      }
       admin_budget_totals: { Args: { p_project: string }; Returns: BudgetTotals[] }
       admin_helper_totals: { Args: { p_project: string }; Returns: { helper_count: number; minutes: number }[] }
       visitor_helper_totals: { Args: { p_secret: string }; Returns: { helper_count: number; minutes: number }[] }

@@ -28,3 +28,21 @@ export async function countMedia(access: JournalAccess) {
   const { count } = await access.client.from('published_media').select('id', { count: 'exact', head: true }).eq('project_id', access.projectId)
   return count
 }
+
+
+export async function readGuestGallery(access: JournalAccess, offset: number, limit: number) {
+  if (access.kind === 'visitor') {
+    return access.client.rpc('visitor_guest_gallery', { p_secret: access.secret, p_offset: offset, p_limit: limit })
+  }
+  return access.client.from('guest_gallery').select('id, day_id, preview_mime').eq('project_id', access.projectId)
+    .order('day_date', { ascending: false }).order('id').range(offset, offset + limit - 1)
+}
+
+export async function countGuestGallery(access: JournalAccess) {
+  if (access.kind === 'visitor') {
+    const { data } = await access.client.rpc('count_visitor_guest_gallery', { p_secret: access.secret })
+    return data
+  }
+  const { count } = await access.client.from('guest_gallery').select('id', { count: 'exact', head: true }).eq('project_id', access.projectId)
+  return count
+}

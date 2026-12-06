@@ -81,6 +81,7 @@ export async function savePhoto(id: string, _: FormState, values: FormData): Pro
   const { data, error } = await client.from('project_media').update({
     day_id: day || null, caption: caption.trim(), position: Number(position), is_published: publish, is_cover: cover,
   }).eq('id', id).eq('project_id', projectId).select('id').maybeSingle()
+  if (error?.code === '23514' && publish) return { error: 'Das Foto ist noch nicht freigabefähig oder gehört zu einem privaten Mangel.' }
   if (error?.code === '23505') return { error: 'Dieser Bautag hat schon ein Titelbild. Entferne zuerst dessen Titelbild-Auswahl.' }
   if (error || !data) return { error: 'Die Fotoeinstellungen konnten nicht gespeichert werden.' }
   revalidatePath('/')
@@ -99,6 +100,7 @@ export async function savePhotoAnnotations(id: string, value: unknown, confirmed
   const { data, error } = await query.select('id').maybeSingle()
   if (error || !data) return { error: 'Die Markierungen konnten nicht gespeichert werden.' }
   revalidatePath('/admin/medien')
+  revalidatePath('/admin/maengel', 'layout')
   revalidatePath('/galerie')
   return { success: 'Markierungen gespeichert.' }
 }

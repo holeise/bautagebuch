@@ -26,7 +26,7 @@ export default async function AdminMedia({ searchParams }: { searchParams: Promi
   return <div className="page-stack">
     <div className="page-heading"><h1>Medien verwalten</h1></div>
     {bytes !== null && <p className="notice">
-      {new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }).format(bytes / 1048576)} MiB für gespeicherte und reservierte Fotos in diesem Projekt.
+      {new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }).format(bytes / 1048576)} MiB für gespeicherte und reservierte Medien und Dokumente in diesem Projekt.
       {bytes >= 800 * 1048576 && ' Prüfe den noch verfügbaren Speicher im Supabase-Dashboard.'}
     </p>}
     {journal.error && <p className="notice notice-error" role="alert">Die Bautage zur Zuordnung konnten nicht geladen werden.</p>}

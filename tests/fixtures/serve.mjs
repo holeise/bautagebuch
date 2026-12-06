@@ -51,6 +51,11 @@ await db.exec(await readFile(new URL('../../supabase/migrations/20261206000800_p
 for (const migration of ['20261206000900_helpers.sql', '20261206001000_contacts.sql', '20261206001100_budget.sql', '20261206001200_documents.sql']) {
   await db.exec(await readFile(new URL('../../supabase/migrations/' + migration, import.meta.url), 'utf8'))
 }
+for (const migration of ['20261206001300_meetings_and_schedule.sql', '20261206001400_defects.sql']) {
+  await db.exec(await readFile(new URL('../../supabase/migrations/' + migration, import.meta.url), 'utf8'))
+}
+await db.exec(await readFile(new URL('../../supabase/migrations/20261206001500_weather_and_assistant.sql', import.meta.url), 'utf8'))
+await db.exec(await readFile(new URL('../../supabase/migrations/20261206001600_gallery_and_storage_usage.sql', import.meta.url), 'utf8'))
 await db.query('insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())', [adminId, admin.email])
 await db.query("insert into public.projects (id, slug) values ($1, 'unser-hausbau')", [projectId])
 await db.query("insert into public.project_public_settings (project_id, name) values ($1, 'Regressionstest')", [projectId])
@@ -58,7 +63,7 @@ await db.query('insert into public.project_members (project_id, user_id) values 
 
 function newSession() {
   const expiry = Math.floor(Date.now() / 1000) + 3600
-  const json = (value) => Buffer.from(JSON.stringify(value, (key, val) => ['day_date', 'contribution_date', 'entry_date', 'due_date'].includes(key) && typeof val === 'string' ? val.slice(0, 10) : val)).toString('base64url')
+  const json = (value) => Buffer.from(JSON.stringify(value, (key, val) => ['day_date', 'contribution_date', 'entry_date', 'due_date', 'meeting_date', 'reported_date', 'closed_date', 'start_date', 'end_date', 'actual_start', 'actual_end'].includes(key) && typeof val === 'string' ? val.slice(0, 10) : val)).toString('base64url')
   const accessToken = [
     json({ typ: 'JWT', alg: 'HS256' }),
     json({ sub: adminId, exp: expiry, session_id: randomUUID() }),
@@ -90,7 +95,7 @@ async function handle(request, response) {
   const token = request.headers.authorization?.replace(/^Bearer /, '')
   function send(status, value) {
     response.writeHead(status, { 'Content-Type': 'application/json' })
-    response.end(value === undefined ? undefined : JSON.stringify(value, (key, val) => ['day_date', 'contribution_date', 'entry_date', 'due_date'].includes(key) && typeof val === 'string' ? val.slice(0, 10) : val))
+    response.end(value === undefined ? undefined : JSON.stringify(value, (key, val) => ['day_date', 'contribution_date', 'entry_date', 'due_date', 'meeting_date', 'reported_date', 'closed_date', 'start_date', 'end_date', 'actual_start', 'actual_end'].includes(key) && typeof val === 'string' ? val.slice(0, 10) : val))
   }
   async function bytes() {
     const chunks = []
@@ -107,7 +112,8 @@ async function handle(request, response) {
       on conflict (project_id) do update set
         name = excluded.name, description = '', phase = '', progress = null, is_published = false
     `, [projectId])
-    await db.exec(`delete from public.project_documents; delete from public.budget_entries; delete from public.budget_positions;
+    await db.exec('delete from public.assistant_requests; delete from public.project_weather_settings; delete from public.defects; delete from public.project_tasks;')
+    await db.exec(`delete from public.project_documents; delete from public.meetings; delete from public.budget_entries; delete from public.budget_positions;
       delete from public.budget_settings; delete from public.contacts; delete from public.helper_work; delete from public.helpers; delete from public.helper_visibility;`)
     await db.exec('delete from public.visitor_contributions; delete from public.project_media; delete from public.visitor_invites; delete from public.journal_days;')
     await db.query('delete from public.guest_media')
@@ -260,6 +266,10 @@ async function handle(request, response) {
         'select public.submit_visitor_contribution_with_media($1, $2, $3, $4, $5, $6, $7) as result',
         ['p_secret', 'p_id', 'p_day_id', 'p_date', 'p_name', 'p_message', 'p_assets'], true,
       ],
+      '/rest/v1/rpc/visitor_guest_gallery': [
+        'select * from public.visitor_guest_gallery($1, $2, $3)', ['p_secret', 'p_offset', 'p_limit'], false,
+      ],
+      '/rest/v1/rpc/count_visitor_guest_gallery': ['select public.count_visitor_guest_gallery($1) as result', ['p_secret'], true],
       '/rest/v1/rpc/read_visitor_guest_media': [
         'select * from public.read_visitor_guest_media($1, $2, $3)', ['p_secret', 'p_day_id', 'p_asset'], false,
       ],
@@ -306,10 +316,33 @@ async function handle(request, response) {
       return send(200, rows)
     }
   }
-  const equals = (key) => searchParams.get(key)?.replace(/^eq\./, '') ?? null
+  const equals = (key) => {
+    const raw = searchParams.get(key)
+    return raw?.startsWith('eq.') ? raw.slice(3) : null
+  }
   const sendRows = (rows) => send(200, request.headers.accept === 'application/vnd.pgrst.object+json' ? rows[0] : rows)
   const project = equals('project_id')
   const id = equals('id')
+  if (pathname === '/rest/v1/meetings' && request.method !== 'GET') {
+    const input = await body()
+    const { rows } = await projectQuery(authenticated, (tx) => request.method === 'POST'
+      ? tx.query('insert into public.meetings (project_id, title, meeting_date) values ($1,$2,$3) returning id',
+        [input.project_id, input.title, input.meeting_date])
+      : tx.query(`update public.meetings set notes = $1, sketch = $2, background_id = $3
+        where project_id = $4 and id = $5 and sketch_version = $6 returning sketch_version`,
+      [input.notes, JSON.stringify(input.sketch), input.background_id, project, id, equals('sketch_version')]))
+    return sendRows(rows)
+  }
+
+  if (pathname === '/rest/v1/project_tasks' && request.method === 'POST') {
+    const input = await body()
+    const { rows } = await projectQuery(authenticated, (tx) => tx.query(`
+      insert into public.project_tasks (project_id, title, start_date, end_date, meeting_id, state, progress)
+      values ($1,$2,$3,$4,$5,$6,$7) returning id`,
+    [input.project_id, input.title, input.start_date, input.end_date, input.meeting_id, input.state, input.progress]))
+    return sendRows(rows)
+  }
+
   if (pathname === '/rest/v1/helper_work' && request.method === 'POST') {
     const input = await body()
     const { rows } = await projectQuery(authenticated, (tx) => tx.query(`
@@ -328,8 +361,18 @@ async function handle(request, response) {
   }
 
   const projectReads = {
+    '/rest/v1/guest_gallery': 'guest_gallery',
+    '/rest/v1/meetings': 'meetings',
+    '/rest/v1/meeting_contacts': 'meeting_contacts',
+    '/rest/v1/project_tasks': 'project_tasks',
+    '/rest/v1/defects': 'defects',
+    '/rest/v1/defect_history': 'defect_history',
+    '/rest/v1/defect_photos': 'defect_photos',
+    '/rest/v1/day_weather': 'day_weather',
+    '/rest/v1/project_weather_settings': 'project_weather_settings',
     '/rest/v1/helpers': 'helpers',
     '/rest/v1/helper_work_report': 'helper_work_report',
+    '/rest/v1/helper_work': 'helper_work',
     '/rest/v1/helper_visibility': 'helper_visibility',
     '/rest/v1/contacts': 'contacts',
     '/rest/v1/budget_settings': 'budget_settings',
@@ -343,7 +386,7 @@ async function handle(request, response) {
     const table = projectReads[pathname]
     const clauses = ['project_id = $1']
     const args = [project]
-    for (const key of ['id', 'helper_id', 'day_id', 'position_id', 'contact_id']) {
+    for (const key of ['id', 'helper_id', 'day_id', 'position_id', 'contact_id', 'meeting_id']) {
       const expected = equals(key)
       if (!expected) continue
       args.push(expected)
@@ -371,7 +414,7 @@ async function handle(request, response) {
     const filter = searchParams.get('contribution_id')
     const contributions = filter?.startsWith('in.(') ? filter.slice(4, -1).split(',') : null
     const { rows } = await projectQuery(authenticated, (tx) => tx.query(`
-      select id, contribution_id, original_name, preview_mime, state from public.guest_media
+      select id, project_id, contribution_id, original_name, original_mime, original_bytes, preview_mime, preview_bytes, state, created_at from public.guest_media
       where project_id = $1 and ($2::uuid is null or id = $2)
       and ($3::uuid[] is null or contribution_id = any($3))`, [project, id, contributions]))
     return sendRows(rows)

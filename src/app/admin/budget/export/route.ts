@@ -4,14 +4,16 @@ import { requireProjectAdmin } from '@/lib/project'
 
 export async function GET() {
   const { client, projectId } = await requireProjectAdmin()
-  const [positions, ledger, totals, contacts, statuses] = await Promise.all([
+  const [positions, ledger, totals, contacts, statuses, documents] = await Promise.all([
     collectRows((from, to) => client.from('budget_summary').select('*').eq('project_id', projectId).order('title').order('id').range(from, to)),
     collectRows((from, to) => client.from('budget_entries').select('*').eq('project_id', projectId).order('entry_date').order('id').range(from, to)),
     client.rpc('admin_budget_totals', { p_project: projectId }).maybeSingle(),
     collectRows((from, to) => client.from('contacts').select('id, company').eq('project_id', projectId).order('id').range(from, to)),
     collectRows((from, to) => client.from('budget_invoice_status').select('*').eq('project_id', projectId).order('id').range(from, to)),
+    collectRows((from, to) => client.from('project_documents').select('id, position_id, entry_id, original_name')
+      .eq('project_id', projectId).not('position_id', 'is', null).eq('state', 'ready').order('id').range(from, to)),
   ])
-  if (!positions || !ledger || !contacts || !statuses || totals.error) {
+  if (!positions || !ledger || !contacts || !statuses || !documents || totals.error) {
     return new Response('Das Budget konnte nicht exportiert werden.', { status: 503 })
   }
   const company = new Map(contacts?.map((row) => [row.id, row.company]))
@@ -36,5 +38,11 @@ export async function GET() {
         invoiceStatus.has(row.id) ? invoiceStatus.get(row.id)!.open_cents / 100 : '']),
     })
   }
+  sheets.push({
+    name: 'Belege', headers: ['Datei', 'Position', 'Buchung', 'Dokument-ID'],
+    rows: documents.filter((file) => file.position_id).map((file) => [
+      file.original_name, positionById.get(file.position_id ?? '') ?? '', records.get(file.entry_id ?? '') ?? '', file.id,
+    ]),
+  })
   return download(await tableXlsx(sheets), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'hausbau-budget.xlsx')
 }

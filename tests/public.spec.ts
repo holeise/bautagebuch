@@ -71,3 +71,17 @@ test('ein direkter Vorschauabruf ohne Sitzung gibt keine privaten Bytes aus', as
   expect(response.headers()['cache-control']).toContain('no-store')
   expect(await response.body()).toHaveLength(0)
 })
+
+
+test('die PWA hat ein Manifest und zeigt offline eine neutrale Seite ohne Daten-Cache', async ({ context, page, request }) => {
+  const response = await request.get('/manifest.webmanifest')
+  expect(response.ok()).toBe(true)
+  expect(await response.json()).toMatchObject({ name: 'Unser Hausbau', display: 'standalone', start_url: '/' })
+  await page.goto('/')
+  await page.evaluate(async () => { await navigator.serviceWorker.ready })
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true)
+  await context.setOffline(true)
+  await page.goto('/bautagebuch')
+  await expect(page.getByRole('heading', { name: 'Keine Verbindung' })).toBeVisible()
+  expect(await page.evaluate(() => caches.keys())).toEqual([])
+})
