@@ -1,10 +1,12 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { supabaseConfig } from '@/lib/supabase/config'
 import { isUuid } from '@/lib/journal'
 import { makePhotoPreview } from '@/lib/media-processing'
 import { originalsBucket, photoLimit, photoTypes, previewsBucket, type PhotoType } from '@/lib/media-fields'
 import { requireProjectAdmin } from '@/lib/project'
+import { parseAnnotations } from '@/lib/photo-annotations'
 import type { FormState } from '@/lib/form-state'
 
 export async function startPhoto(id: string, name: string, mime: string, size: number, dayId: string | null) {
@@ -27,7 +29,7 @@ export async function startPhoto(id: string, name: string, mime: string, size: n
   const { data, error } = await client.storage.from(originalsBucket)
     .createSignedUploadUrl(`${projectId}/${id}/original`, { upsert: false })
   if (error || !data) return { retryProcessing: true }
-  return { url: data.signedUrl }
+  return { url: data.signedUrl, apiKey: supabaseConfig()?.key }
 }
 
 export async function finishPhoto(id: string) {
@@ -85,4 +87,18 @@ export async function savePhoto(id: string, _: FormState, values: FormData): Pro
   revalidatePath('/galerie')
   revalidatePath('/admin/medien')
   return { success: 'Fotoeinstellungen gespeichert.' }
+}
+
+export async function savePhotoAnnotations(id: string, value: unknown, confirmed: boolean): Promise<FormState> {
+  const { client, projectId } = await requireProjectAdmin()
+  const marks = parseAnnotations(value)
+  if (!isUuid(id) || !marks) return { error: 'Die Markierungen enthalten ungültige Werte.' }
+  let query = client.from('project_media').update({ annotations: marks })
+    .eq('project_id', projectId).eq('id', id).eq('status', 'ready')
+  if (confirmed !== true) query = query.eq('is_published', false)
+  const { data, error } = await query.select('id').maybeSingle()
+  if (error || !data) return { error: 'Die Markierungen konnten nicht gespeichert werden.' }
+  revalidatePath('/admin/medien')
+  revalidatePath('/galerie')
+  return { success: 'Markierungen gespeichert.' }
 }

@@ -3,25 +3,10 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { finishPhoto, startPhoto } from '@/app/actions/media'
+import { uploadDirect } from '@/lib/direct-upload'
 import { acceptedPhotos, photoLimit } from '@/lib/media-fields'
 
 type Task = { id: string; file: File; mime: string; progress: number; state: 'ready' | 'busy' | 'error' | 'done'; message?: string }
-
-function putPhoto(url: string, task: Task, progress: (value: number) => void) {
-  return new Promise<boolean>((resolve) => {
-    const xhr = new XMLHttpRequest()
-    xhr.open('PUT', url)
-    xhr.timeout = 120_000
-    xhr.setRequestHeader('Content-Type', task.mime)
-    xhr.setRequestHeader('x-upsert', 'false')
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable) progress(Math.round(100 * event.loaded / event.total))
-    }
-    xhr.onload = () => resolve(xhr.status >= 200 && xhr.status < 300)
-    xhr.onerror = xhr.onabort = xhr.ontimeout = () => resolve(false)
-    xhr.send(task.file)
-  })
-}
 
 export function PhotoUploader({ days }: { days: { id: string; date: string; title: string }[] }) {
   const router = useRouter()
@@ -62,7 +47,7 @@ export function PhotoUploader({ days }: { days: { id: string; date: string; titl
           if (start.saved) { update(task.id, { state: 'done', progress: 100, message: 'Bereits gespeichert.' }); continue }
           if (start.url) {
             update(task.id, { message: 'Wird hochgeladen …' })
-            const ok = await putPhoto(start.url, task, (value) => update(task.id, { progress: value }))
+            const ok = await uploadDirect(start.url, task.file, task.mime, (value) => update(task.id, { progress: value }), start.apiKey)
             if (!ok) {
               update(task.id, { state: 'error', message: 'Upload unterbrochen. Versuche es mit derselben Auswahl erneut.' })
               continue

@@ -1,3 +1,6 @@
+import { MarkedPhoto } from './marked-photo'
+import { GuestMediaContent } from './guest-media-list'
+import { isMediaBlock, type InlineMedia } from '@/lib/journal-fields'
 import { formatDate } from '@/lib/format'
 import type { JournalCard, PublishedDay } from '@/lib/journal-fields'
 
@@ -12,7 +15,7 @@ export function JournalCards({ days }: { days: JournalCard[] }) {
   </ol>
 }
 
-export function JournalContent({ day }: { day: PublishedDay }) {
+export function JournalContent({ day, media = [] }: { day: PublishedDay; media?: InlineMedia[] }) {
   return <article className="form-panel section-stack break-words">
     <div className="page-heading">
       <p><time dateTime={day.day_date}>{formatDate(day.day_date)}</time></p>
@@ -23,7 +26,21 @@ export function JournalContent({ day }: { day: PublishedDay }) {
       {([['Bauphase', day.phase], ['Gewerk', day.trade], ['Wetter', day.weather]] as const).map(([label, value]) => value &&
         <div key={label}><dt className="font-semibold">{label}</dt><dd>{value}</dd></div>)}
     </dl>
-    {day.blocks.map(({ kind, text }, index) => {
+    {day.blocks.map(({ kind, text, mediaIds }, index) => {
+      if (isMediaBlock(kind)) {
+        const items = (mediaIds ?? []).map((id) => media.find((asset) => asset.id === id))
+          .filter((item): item is InlineMedia => Boolean(item))
+        if (!items.length) return null
+        return <figure className="section-stack" key={index}>
+          <div className={kind === 'gallery' ? 'grid gap-3 sm:grid-cols-2' : undefined}>
+            {items.map((item, position) => item.kind === 'photo' ?
+              <a href={`/api/medien/${item.id}`} aria-label={`Foto öffnen: ${item.caption}`} key={position}>
+                <MarkedPhoto id={item.id} alt={item.caption} marks={item.annotations} />
+              </a> : <GuestMediaContent key={position} item={{ id: item.id, preview_mime: item.kind === 'guest-video' ? 'video/mp4' : 'image/webp' }} caption={item.caption} />)}
+          </div>
+          {text && <figcaption className="whitespace-pre-wrap">{text}</figcaption>}
+        </figure>
+      }
       if (kind === 'heading') return <h2 className="whitespace-pre-wrap" key={index}>{text}</h2>
       if (kind === 'quote') return <blockquote className="border-l-4 border-current pl-4 whitespace-pre-wrap" key={index}>{text}</blockquote>
       return <p className="whitespace-pre-wrap" key={index}>{text}</p>

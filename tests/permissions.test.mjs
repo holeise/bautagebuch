@@ -35,6 +35,7 @@ before(async () => {
   await db.exec(`
     create role anon;
     create role authenticated;
+    create role service_role;
     create schema auth;
     create table auth.users (
       id uuid primary key, email text, email_confirmed_at timestamptz, invited_at timestamptz
@@ -333,6 +334,123 @@ test('Besucherbeiträge sind idempotent, begrenzt und werden erst nach Prüfung 
     assert.deepEqual(await values('select * from public.read_visitor_contributions($1, $2)', [projectSecret, day]), [{ id, message: 'Testbeitrag' }])
     await db.query('select public.end_visitor_session($1)', [projectSecret])
     assert.deepEqual(await values('select * from public.read_visitor_contributions($1, $2)', [projectSecret, day]), [])
+  })
+})
+
+test('Gastdateien bleiben in Quarantäne und werden nur als geprüfter Beitrag im erlaubten Bautag sichtbar', async () => {
+  await db.exec(await readFile(new URL('../supabase/migrations/20261206000600_guest_media.sql', import.meta.url), 'utf8'))
+  const media = '30000000-0000-4000-8000-000000000022'
+  const batch = '30000000-0000-4000-8000-000000000023'
+  const operation = '30000000-0000-4000-8000-000000000024'
+  const secret = 's'.repeat(43)
+  const secondSession = 't'.repeat(43)
+  const upload = 'o'.repeat(43)
+  const token = 'u'.repeat(43)
+  const day = (await values("select id from public.journal_days where title = 'Neuer Bautag'"))[0].id
+  const reserve = 'select * from public.reserve_guest_media($1, $2, $3, $4, $5, $6)'
+  const args = [secret, media, batch, 'Testvideo.mov', 'video/quicktime', 1200000]
+  const read = 'select id from public.read_visitor_guest_media($1, $2, null)'
+  await asRole('authenticated', admin, async () => {
+    await db.query(`insert into public.visitor_invites (project_id, label, scope, token_hash, day_id)
+      values ($1, 'Einzelzugang Gastmedien', 'day', sha256(convert_to($2, 'UTF8')), $3)`, [project, token, day])
+  })
+  await asRole('anon', null, async () => {
+    await db.query('select public.exchange_visitor_invite($1, $2)', [token, secret])
+    await db.query('select public.exchange_visitor_invite($1, $2)', [token, secondSession])
+    await denied(reserve, args)
+    await denied('select id from public.guest_media')
+    await denied("insert into storage.objects values ('house-guest-originals', $1)", [project + '/' + media + '/original'])
+  })
+  await asRole('service_role', null, async () => {
+    assert.deepEqual(await values(reserve, [...args.slice(0, -1), 41943041]), [])
+    assert.deepEqual(await values(reserve, args), [{ project_id: project, state: 'reserved', may_sign: true }])
+    assert.deepEqual(await values(reserve, [secondSession, ...args.slice(1)]), [])
+    assert.deepEqual(await values('select * from public.claim_guest_media($1, $2, $3, $4)', [secret, media, batch, operation]), [{
+      project_id: project, original_mime: 'video/quicktime', original_bytes: 1200000, state: 'reserved',
+    }])
+    assert.deepEqual(await values('select * from public.claim_guest_media($1, $2, $3, $4)', [secret, media, batch, operation]), [])
+  })
+  const submit = (credential, selected = day) => values(
+    "select public.submit_visitor_contribution_with_media($1, $2, $3, date '2026-03-10', 'Privat', '', array[$4::uuid]) as status",
+    [credential, batch, selected, media],
+  )
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await submit(secret), [{ status: 'invalid' }])
+    assert.deepEqual(await values(read, [secret, day]), [])
+  })
+  await asRole('service_role', null, async () => {
+    const complete = "select public.complete_guest_media($1, $2, $3, 'ready', 'video/mp4', 100000) as ok"
+    assert.deepEqual(await values(complete, [secondSession, media, operation]), [{ ok: false }])
+    assert.deepEqual(await values(complete, [secret, media, operation]), [{ ok: true }])
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await submit(secondSession), [{ status: 'invalid' }])
+    assert.deepEqual(await submit(secret), [{ status: 'saved' }])
+    assert.deepEqual(await submit(secret), [{ status: 'saved' }])
+    assert.deepEqual(await values(read, [secret, day]), [])
+  })
+  await asRole('authenticated', otherAdmin, async () => {
+    assert.deepEqual(await values('select id from public.guest_media'), [])
+  })
+  await asRole('authenticated', admin, async () => {
+    await db.query("update public.visitor_contributions set status = 'approved' where id = $1", [batch])
+    assert.deepEqual(await values('select id from public.approved_guest_media'), [{ id: media }])
+    await denied('select owner_hash from public.guest_media')
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values(read, [secret, day]), [{ id: media }])
+    assert.deepEqual(await values(read, [upload, day]), [])
+    assert.deepEqual(await values(read, [secret, batch]), [])
+  })
+  await asRole('authenticated', admin, async () => {
+    await db.query("update public.visitor_invites set revoked_at = now() where label = 'Einzelzugang Gastmedien'")
+    await db.query("delete from public.visitor_contributions where id = $1", [batch])
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values(read, [secret, day]), [])
+  })
+  await asRole('service_role', null, async () => {
+    const claim = 'select * from public.claim_expired_guest_media($1, $2)'
+    assert.deepEqual(await values(claim, [project, operation]), [])
+    // Advance only this fixture reservation past the signed URL lifetime.
+    await db.exec('reset role')
+    await db.query("update public.guest_media set expires_at = now() - interval '1 minute' where id = $1", [media])
+    await db.exec('set role service_role')
+    assert.deepEqual(await values(claim, [otherProject, operation]), [])
+    assert.deepEqual(await values(claim, [project, operation]), [{ id: media, project_id: project }])
+    assert.deepEqual(await values('select public.complete_guest_media_cleanup($1, array[$2::uuid]) as count', [operation, media]), [{ count: 1 }])
+  })
+})
+
+test('Medienblöcke akzeptieren nur zum Bautag gehörende freigegebene Medien und Markierungen folgen der Freigabe', async () => {
+  await db.exec(await readFile(new URL('../supabase/migrations/20261206000700_inline_media.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../supabase/migrations/20261206000800_photo_annotations.sql', import.meta.url), 'utf8'))
+  const media = '30000000-0000-4000-8000-000000000001'
+  const projectSecret = 'p'.repeat(43)
+  const day = (await values("select id from public.journal_days where title = 'Neuer Bautag'"))[0].id
+  // The earlier sign-out revoked this test session; establish a fresh project session.
+  await asRole('anon', null, async () => {
+    await db.query('select public.exchange_visitor_invite($1, $2)', ['n'.repeat(43), projectSecret])
+  })
+  const annotation = [{ kind: 'text', ink: 'espresso', points: [{ x: 100, y: 200 }], text: 'Fundament' }]
+  let version
+  await asRole('authenticated', admin, async () => {
+    await db.query('update public.project_media set day_id = $1, is_published = false, annotations = $2 where id = $3', [day, JSON.stringify(annotation), media])
+    const [saved] = await values('update public.journal_days set blocks = $1 where id = $2 returning version',
+      [JSON.stringify([{ kind: 'image', text: 'Das Fundament', mediaIds: [media] }]), day])
+    version = saved.version
+    await assert.rejects(db.query('select public.change_journal_publication($1, $2, $3, true)', [project, day, version]), { code: '22023' })
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values('select * from public.read_visitor_photo_annotations($1, array[$2::uuid])', [projectSecret, media]), [])
+  })
+  await asRole('authenticated', admin, async () => {
+    await db.query('update public.project_media set is_published = true where id = $1', [media])
+    assert.deepEqual(await values('select public.change_journal_publication($1, $2, $3, true) result', [project, day, version]), [{ result: true }])
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values('select * from public.read_visitor_photo_annotations($1, array[$2::uuid])', [projectSecret, media]), [{ id: media, annotations: annotation }])
+    assert.deepEqual(await values('select * from public.read_visitor_photo_annotations($1, array[$2::uuid])', ['o'.repeat(43), media]), [])
   })
 })
 

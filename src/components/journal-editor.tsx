@@ -3,25 +3,29 @@
 import { useEffect, useState } from 'react'
 import { changePublication, saveJournalDraft } from '@/app/actions/journal'
 import type { FormState } from '@/lib/form-state'
-import { blockLabels, journalFields, type JournalBlock, type JournalDraft } from '@/lib/journal-fields'
+import { blockLabels, isMediaBlock, journalFields, type InlineMedia, type JournalBlock, type JournalDraft } from '@/lib/journal-fields'
 
 type EditableBlock = JournalBlock & { key: string }
 type DraftState = Omit<JournalDraft, 'blocks'> & { blocks: EditableBlock[] }
 
-export function JournalEditor({ id, initial, initialVersion, publishedVersion: startingPublication }: {
-  id: string; initial: JournalDraft; initialVersion: number; publishedVersion: number | null
+function normalizeBlock({ kind, text, mediaIds }: JournalBlock): JournalBlock {
+  return isMediaBlock(kind) ? { kind, text, mediaIds: mediaIds ?? [] } : { kind, text }
+}
+
+export function JournalEditor({ id, initial, initialVersion, publishedVersion: startingPublication, media }: {
+  id: string; initial: JournalDraft; initialVersion: number; publishedVersion: number | null; media: InlineMedia[]
 }) {
   const [draft, setDraft] = useState<DraftState>(() => ({
     ...initial,
     blocks: initial.blocks.map((block, index) => ({ ...block, key: String(index) })),
   }))
-  const [saved, setSaved] = useState({ snapshot: initial as JournalDraft, version: initialVersion })
+  const [saved, setSaved] = useState({ snapshot: { ...initial, blocks: initial.blocks.map(normalizeBlock) }, version: initialVersion })
   const [publishedVersion, setPublishedVersion] = useState(startingPublication)
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState<FormState>({})
   const [confirm, setConfirm] = useState(false)
 
-  const snapshot = { ...draft, blocks: draft.blocks.map(({ kind, text }) => ({ kind, text })) }
+  const snapshot = { ...draft, blocks: draft.blocks.map(normalizeBlock) }
   const dirty = JSON.stringify(snapshot) !== JSON.stringify(saved.snapshot)
 
   useEffect(() => {
@@ -94,7 +98,25 @@ export function JournalEditor({ id, initial, initialVersion, publishedVersion: s
     {draft.blocks.map((block, index) => (
       <fieldset key={block.key} className="panel section-stack p-4">
         <legend className="px-2">{blockLabels[block.kind]} {index + 1}</legend>
-        <label className="field">Inhalt
+        {isMediaBlock(block.kind) && <>
+          <fieldset className="section-stack">
+            <legend>Medien zum Bautag</legend>
+            {media.filter((item) => block.kind === 'video' ? item.kind === 'guest-video' : item.kind !== 'guest-video')
+              .map((item) => <label key={item.id} className="check-field">
+                <input type={block.kind === 'gallery' ? 'checkbox' : 'radio'} name={block.key}
+                  checked={block.mediaIds?.includes(item.id) ?? false}
+                  onChange={(event) => {
+                    const current = block.mediaIds ?? []
+                    const mediaIds = block.kind !== 'gallery' ? [item.id] : event.target.checked
+                      ? [...current, item.id].slice(0, 12) : current.filter((id) => id !== item.id)
+                    setDraft({ ...draft, blocks: draft.blocks.map((entry) => entry.key === block.key ? { ...entry, mediaIds } : entry) })
+                  }} />
+                <span>{item.caption}{!item.shared && ' · Noch privat'}</span>
+              </label>)}
+          </fieldset>
+          <p className="text-sm text-muted">Ordne Fotos in der Medienverwaltung und Videos im Medieneingang diesem Bautag zu. Zur Veröffentlichung müssen die gewählten Medien freigegeben sein.</p>
+        </>}
+        <label className="field">{isMediaBlock(block.kind) ? 'Bild- oder Videounterschrift' : 'Inhalt'}
           <textarea maxLength={4000} rows={3} value={block.text}
             onChange={(event) => setDraft({
               ...draft, blocks: draft.blocks.map((item) => item.key === block.key ? { ...item, text: event.target.value } : item),
@@ -110,7 +132,7 @@ export function JournalEditor({ id, initial, initialVersion, publishedVersion: s
     <div className="flex flex-wrap gap-2">
       {Object.entries(blockLabels).map(([kind, label]) => (
         <button key={kind} type="button" className="button button-secondary" disabled={draft.blocks.length >= 60}
-          onClick={() => setDraft({ ...draft, blocks: [...draft.blocks, { kind: kind as JournalBlock['kind'], text: '', key: crypto.randomUUID() }] })}>
+          onClick={() => setDraft({ ...draft, blocks: [...draft.blocks, { ...normalizeBlock({ kind: kind as JournalBlock['kind'], text: '' }), key: crypto.randomUUID() }] })}>
           {label} hinzufügen
         </button>
       ))}

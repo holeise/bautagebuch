@@ -1,3 +1,4 @@
+import { MarkedPhoto } from './marked-photo'
 import type { MediaCard } from '@/lib/media-fields'
 
 export function MediaGallery({ media, priority = false }: { media: MediaCard[]; priority?: boolean }) {
@@ -7,9 +8,7 @@ export function MediaGallery({ media, priority = false }: { media: MediaCard[]; 
       return <li key={item.id} className="panel overflow-hidden">
         <figure>
           <a href={url} className="block" aria-label={item.caption ? `Foto in voller Vorschaugröße öffnen: ${item.caption}` : 'Foto in voller Vorschaugröße öffnen'}>
-            {/* Same-origin requests must reauthorize every access. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={url} alt={item.caption || ''} loading={priority && index === 0 ? 'eager' : 'lazy'} className="aspect-[4/3] w-full object-cover" />
+            <MarkedPhoto id={item.id} alt={item.caption || ''} marks={item.annotations} cropped eager={priority && index === 0} />
           </a>
           {item.caption && <figcaption className="p-3 break-words">{item.caption}</figcaption>}
         </figure>

@@ -1,3 +1,4 @@
+import { PhotoMarkEditor } from '@/components/photo-mark-editor'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { savePhoto } from '@/app/actions/media'
@@ -39,7 +40,13 @@ export default async function AdminMedia({ searchParams }: { searchParams: Promi
           photo.status === 'ready' ? photo.is_published ? 'Freigegeben' : 'Privat' : photo.status === 'pending' ? 'Ungeprüft' : 'Nur Original'
         }</summary>
         <div className="section-stack">
-          {photo.status === 'ready' && <MediaGallery media={[photo]} />}
+          {photo.status === 'ready' && <>
+            <MediaGallery media={[photo]} />
+            <details>
+              <summary className="cursor-pointer py-2 font-semibold">Bild markieren</summary>
+              <PhotoMarkEditor id={photo.id} initial={photo.annotations ?? []} shared={photo.is_published} />
+            </details>
+          </>}
           {photo.captured_on && <p>Aufnahmedatum {formatDate(photo.captured_on)}. {match && !photo.day_id && `Vorschlag für die Zuordnung: ${match.title}.`}</p>}
           {photo.status === 'pending' && <p>Der Upload oder die Dateiprüfung ist noch offen. Freigabe und Download stehen nach der Verarbeitung zur Verfügung.</p>}
           {photo.status === 'original_only' && <p>Dieses HEIC-Foto konnte nicht als Web-Vorschau verarbeitet werden. Erstelle auf deinem Gerät eine JPEG-Kopie und lade sie für die Galerie hoch.</p>}

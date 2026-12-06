@@ -6,6 +6,8 @@ import { leaveVisitorSession, sendContribution } from '@/app/actions/contributio
 import { readDays } from '@/lib/journal'
 import { getVisitor } from '@/lib/visitor'
 
+export const maxDuration = 60
+
 export default async function Contribute({ searchParams }: { searchParams: Promise<{ bautag?: string }> }) {
   const visitor = await getVisitor()
   if (!visitor) return <AccessRequired />
@@ -14,13 +16,14 @@ export default async function Contribute({ searchParams }: { searchParams: Promi
     await readDays({ ...visitor, kind: 'visitor' }, { limit: visitor.scope === 'day' ? 1 : 100 })
   ).data ?? []
 
+  const batch = randomUUID()
   return <div className="page-stack">
     <div className="page-heading">
       <h1>Fotos &amp; Erlebnisse beitragen</h1>
-      <p>Hier kannst du deine Erlebnisse als Text mit uns teilen.</p>
+      <p>Teile Fotos, Videos und Erinnerungen zu einem Bautag oder Datum.</p>
     </div>
     <ContributionForm days={days} selected={days.find((day) => day.day_id === bautag)?.day_id ?? ''}
-      action={sendContribution.bind(null, randomUUID())} />
+      batch={batch} action={sendContribution.bind(null, batch)} />
     <Link href="/datenschutz" className="text-link">Datenschutz</Link>
     <form action={leaveVisitorSession}><button className="button button-secondary" type="submit">Besuch beenden</button></form>
   </div>

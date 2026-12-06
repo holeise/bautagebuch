@@ -1,3 +1,5 @@
+import type { Annotation } from '../photo-annotations'
+import type { GuestAsset, GuestMime, GuestPreview, GuestPreviewMime, GuestState } from '../guest-media-fields'
 import type { Contribution } from '../contribution-fields'
 import type { MediaCard, MediaRow } from '../media-fields'
 import type { JournalCard, JournalDay, JournalDraft, PublishedDay } from '../journal-fields'
@@ -44,10 +46,11 @@ type Table<Row, Update = never, Insert = never> = {
 export type Database = {
   public: {
     Tables: {
+      guest_media: Table<GuestAsset>
       visitor_contributions: Table<Contribution,
         Pick<Contribution, 'day_id' | 'contribution_date' | 'author_name' | 'message' | 'status'>>
       project_media: Table<MediaRow,
-        Partial<Pick<MediaRow, 'day_id' | 'preview_bytes' | 'status' | 'captured_on' | 'caption' | 'position' | 'is_published' | 'is_cover'>>,
+        Partial<Pick<MediaRow, 'day_id' | 'preview_bytes' | 'status' | 'captured_on' | 'caption' | 'position' | 'is_published' | 'is_cover' | 'annotations'>>,
         Pick<MediaRow, 'id' | 'project_id' | 'day_id' | 'original_name' | 'original_mime' | 'original_bytes'>>
       journal_days: Table<JournalDay, JournalDraft, Pick<JournalDraft, 'title' | 'day_date'> & { project_id: string }>
       journal_publications: Table<PublishedDay & { project_id: string; published_version: number; published_at: string }>
@@ -64,6 +67,7 @@ export type Database = {
       >
     }
     Views: {
+      approved_guest_media: Table<GuestPreview>
       published_media: Table<MediaCard & { project_id: string; day_date: string; position: number }>
     }
     Functions: {
@@ -71,8 +75,34 @@ export type Database = {
         Args: { p_secret: string; p_id: string; p_day_id: string | null; p_date: string | null; p_name: string; p_message: string }
         Returns: 'saved' | 'invalid' | 'limited' | 'forbidden'
       }
+      submit_visitor_contribution_with_media: {
+        Args: { p_secret: string; p_id: string; p_day_id: string | null; p_date: string | null; p_name: string; p_message: string; p_assets: string[] }
+        Returns: 'saved' | 'invalid' | 'limited' | 'forbidden'
+      }
+      reserve_guest_media: {
+        Args: { p_secret: string; p_id: string; p_batch: string; p_name: string; p_mime: GuestMime; p_bytes: number }
+        Returns: { project_id: string; state: GuestState; may_sign: boolean }[]
+      }
+      claim_guest_media: {
+        Args: { p_secret: string; p_id: string; p_batch: string; p_operation: string }
+        Returns: Pick<GuestAsset, 'project_id' | 'original_mime' | 'original_bytes' | 'state'>[]
+      }
+      complete_guest_media: {
+        Args: { p_secret: string; p_id: string; p_operation: string; p_state: GuestState; p_mime: GuestPreviewMime | null; p_bytes: number | null }
+        Returns: boolean
+      }
+      read_visitor_guest_media: {
+        Args: { p_secret: string; p_day_id: string | null; p_asset: string | null }
+        Returns: GuestPreview[]
+      }
+      claim_expired_guest_media: {
+        Args: { p_project: string | null; p_operation: string }
+        Returns: Pick<GuestAsset, 'id' | 'project_id'>[]
+      }
+      complete_guest_media_cleanup: { Args: { p_operation: string; p_assets: string[] }; Returns: number }
       read_visitor_contributions: { Args: { p_secret: string; p_day_id: string }; Returns: Pick<Contribution, 'id' | 'message'>[] }
       end_visitor_session: { Args: { p_secret: string }; Returns: undefined }
+      read_visitor_photo_annotations: { Args: { p_secret: string; p_ids: string[] }; Returns: { id: string; annotations: Annotation[] }[] }
       read_visitor_media: {
         Args: { p_secret: string; p_day_id: string | null; p_media_id: string | null; p_offset: number; p_limit: number }
         Returns: MediaCard[]

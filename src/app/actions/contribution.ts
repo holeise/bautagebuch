@@ -7,6 +7,8 @@ import { isUuid } from '@/lib/journal'
 import { isJournalDate } from '@/lib/journal-fields'
 import { requireProjectAdmin } from '@/lib/project'
 import { publicClient } from '@/lib/supabase/server'
+import { cleanDetachedGuestMedia } from '@/lib/guest-media-cleanup'
+import { guestFileCount } from '@/lib/guest-media-fields'
 import { getVisitor, visitorCookie, visitorCookieOptions, visitorSecretPattern } from '@/lib/visitor'
 import type { FormState } from '@/lib/form-state'
 
@@ -17,14 +19,19 @@ export async function sendContribution(id: string, _: FormState, values: FormDat
   const message = values.get('message')
   const day = values.get('day')
   const date = values.get('date')
+  const assets = values.getAll('asset')
   if (!isUuid(id) || typeof name !== 'string' || name.length > 120 || typeof message !== 'string' ||
-      message.trim().length === 0 || message.length > 6000 || typeof date !== 'string' ||
+      (!message.trim() && assets.length === 0) || message.length > 6000 || assets.length > guestFileCount ||
+      assets.some((asset) => typeof asset !== 'string' || !isUuid(asset)) || typeof date !== 'string' ||
       typeof day !== 'string' || (day ? !isUuid(day) : !isJournalDate(date))) {
     return { error: 'Prüfe das Datum oder den ausgewählten Bautag sowie den Text deines Beitrags.' }
   }
-  const { data, error } = await guest.client.rpc('submit_visitor_contribution', {
+  const args = {
     p_secret: guest.secret, p_id: id, p_day_id: day || null, p_date: day ? null : date, p_name: name, p_message: message,
-  })
+  }
+  const { data, error } = assets.length
+    ? await guest.client.rpc('submit_visitor_contribution_with_media', { ...args, p_assets: assets as string[] })
+    : await guest.client.rpc('submit_visitor_contribution', args)
   if (data === 'limited') return { error: 'Über diesen Link wurden gerade viele Beiträge gesendet. Versuche es in einer Stunde erneut.' }
   if (error || data !== 'saved') return { error: 'Der Beitrag konnte nicht eingereicht werden. Prüfe deinen Zugang und versuche es erneut.' }
   return { success: 'Dein Beitrag ist eingegangen. Er wird vor der Freigabe geprüft.' }
@@ -40,10 +47,14 @@ export async function processContribution(id: string, _: FormState, values: Form
   if (!isUuid(id) || typeof date !== 'string' || !isJournalDate(date) ||
     typeof day !== 'string' || (day !== '' && !isUuid(day)) ||
     typeof name !== 'string' || name.length > 120 ||
-    typeof message !== 'string' || !message.trim() || message.length > 6000 ||
+    typeof message !== 'string' || message.length > 6000 ||
     (status !== 'pending' && status !== 'approved' && status !== 'rejected') ||
     (status === 'approved' && (!day || values.get('confirm') !== 'on'))) {
     return { error: 'Prüfe Datum und Text. Wähle zum Freigeben einen Bautag und bestätige die Freigabe.' }
+  }
+  if (!message.trim()) {
+    const { data } = await client.from('guest_media').select('id').eq('project_id', projectId).eq('contribution_id', id).limit(1)
+    if (!data?.length) return { error: 'Ein Beitrag ohne Dateien braucht einen Text.' }
   }
   const { data, error } = await client.from('visitor_contributions').update({
     day_id: day || null, contribution_date: date, author_name: name.trim(), message: message.trim(), status,
@@ -62,7 +73,7 @@ export async function removeContribution(id: string, _: FormState, values: FormD
   if (error || !data) return { error: 'Der Beitrag konnte nicht gelöscht werden.' }
   revalidatePath('/admin/medieneingang')
   revalidatePath('/admin')
-  return { success: 'Beitrag gelöscht.' }
+  return { success: 'Beitrag gelöscht. Die Dateien werden nach Ablauf der Uploadfrist bereinigt.' }
 }
 
 export async function leaveVisitorSession() {
@@ -73,4 +84,11 @@ export async function leaveVisitorSession() {
   }
   store.set(visitorCookie, '', { ...visitorCookieOptions, maxAge: 0 })
   redirect('/')
+}
+
+export async function cleanupGuestUploads(): Promise<FormState> {
+  const { projectId } = await requireProjectAdmin()
+  const result = await cleanDetachedGuestMedia(projectId)
+  if (result.error) return { error: result.error }
+  return { success: result.count ? `Bereinigte abgelaufene Dateien: ${result.count}.` : 'Es gibt keine abgelaufenen Dateien zur Bereinigung.' }
 }

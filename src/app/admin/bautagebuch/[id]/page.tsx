@@ -1,3 +1,4 @@
+import { readAdminInlineMedia } from '@/lib/inline-media'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { deleteJournalDay } from '@/app/actions/journal'
@@ -7,7 +8,8 @@ import { isUuid } from '@/lib/journal'
 import { requireProjectAdmin } from '@/lib/project'
 
 export default async function EditJournal({ params }: { params: Promise<{ id: string }> }) {
-  const { client, projectId } = await requireProjectAdmin()
+  const access = await requireProjectAdmin()
+  const { client, projectId } = access
   const { id } = await params
   if (!isUuid(id)) notFound()
   const [result, published] = await Promise.all([
@@ -18,11 +20,14 @@ export default async function EditJournal({ params }: { params: Promise<{ id: st
   if (!result.data) notFound()
   const { title, day_date, summary, phase, trade, weather, work_done, moments, open_issues, next_steps, blocks, version } = result.data
 
+  const { media, error: mediaError } = await readAdminInlineMedia(access, id)
+
   return <div className="page-stack">
     <Link href="/admin/bautagebuch" className="text-link">Alle Entwürfe und Bautage</Link>
     <h1>Bautag bearbeiten</h1>
+    {mediaError && <p className="notice notice-error" role="alert">Die Medienliste konnte nicht geladen werden.</p>}
     <JournalEditor id={id} initial={{ title, day_date, summary, phase, trade, weather, work_done, moments, open_issues, next_steps, blocks }}
-      initialVersion={version} publishedVersion={published.data?.published_version ?? null} />
+      media={media} initialVersion={version} publishedVersion={published.data?.published_version ?? null} />
     <details className="form-panel">
       <summary className="cursor-pointer py-2 font-semibold">Bautag löschen</summary>
       <ActionForm action={deleteJournalDay.bind(null, id)} submit="Endgültig löschen">

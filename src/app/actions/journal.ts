@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { isJournalDate, journalFields, type JournalDraft } from '@/lib/journal-fields'
+import { blockLabels, isJournalDate, isMediaBlock, journalFields, type JournalDraft } from '@/lib/journal-fields'
 import { requireProjectAdmin } from '@/lib/project'
 import type { FormState } from '@/lib/form-state'
 
@@ -16,8 +16,12 @@ function validDraft(value: JournalDraft) {
       return typeof field === 'string' && field.length <= max
     }) &&
     Array.isArray(value.blocks) && value.blocks.length <= 60 &&
-    value.blocks.every((block) => block && ['text', 'heading', 'quote'].includes(block.kind)
-      && typeof block.text === 'string' && block.text.length <= 4000)
+    value.blocks.every((block) => {
+      if (!block || !Object.hasOwn(blockLabels, block.kind) || typeof block.text !== 'string' || block.text.length > 4000) return false
+      if (!isMediaBlock(block.kind)) return block.mediaIds === undefined
+      return Array.isArray(block.mediaIds) && block.mediaIds.length <= (block.kind === 'gallery' ? 12 : 1)
+        && block.mediaIds.every((id) => typeof id === 'string' && uuid.test(id))
+    })
 }
 
 export async function createJournalDay(_: FormState, values: FormData): Promise<FormState> {
@@ -45,7 +49,7 @@ export async function saveJournalDraft(id: string, version: number, draft: Journ
   const { data, error } = await client.from('journal_days')
     .update({
       day_date, title, summary, phase, trade, weather, work_done, moments, open_issues, next_steps,
-      blocks: blocks.map(({ kind, text }) => ({ kind, text })),
+      blocks: blocks.map(({ kind, text, mediaIds }) => isMediaBlock(kind) ? { kind, text, mediaIds: mediaIds!.map((id) => id.toLowerCase()) } : { kind, text }),
     })
     .eq('id', id).eq('project_id', projectId).eq('version', version).select('version').maybeSingle()
   if (error) return { error: 'Der Entwurf konnte nicht gespeichert werden. Versuche es erneut.' }
@@ -59,6 +63,7 @@ export async function changePublication(id: string, version: number, publish: bo
   const { data, error } = await client.rpc('change_journal_publication', {
     p_project_id: projectId, p_day_id: id, p_version: version, p_publish: publish,
   })
+  if (error?.code === '22023') return { error: 'Wähle für jeden Medienblock freigegebene Medien dieses Bautags aus.' }
   if (error || !data) return { error: 'Die Freigabe konnte nicht geändert werden. Prüfe, ob die aktuelle Fassung gespeichert ist.' }
   revalidatePath('/')
   revalidatePath('/bautagebuch')

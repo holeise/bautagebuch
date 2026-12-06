@@ -1,3 +1,5 @@
+import type { Annotation } from './photo-annotations'
+
 export const originalsBucket = 'house-originals'
 export const previewsBucket = 'house-previews'
 export const photoLimit = 12 * 1024 * 1024
@@ -5,7 +7,7 @@ export const photoTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/heic'
 export type PhotoType = typeof photoTypes[number]
 export const acceptedPhotos = photoTypes.join(',') + ',.heic,.heif'
 export type MediaStatus = 'pending' | 'ready' | 'original_only'
-export type MediaCard = { id: string; day_id: string | null; caption: string; is_cover: boolean }
+export type MediaCard = { id: string; day_id: string | null; caption: string; is_cover: boolean; annotations?: Annotation[] }
 export type MediaRow = MediaCard & {
   project_id: string
   original_name: string
