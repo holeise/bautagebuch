@@ -1,3 +1,5 @@
+import { AccessRequired } from '@/components/access-required'
+import { getReadingAccess } from '@/lib/visitor'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArrowLeft, Images } from 'lucide-react'
@@ -5,7 +7,8 @@ import { EmptyState } from '@/components/empty-state'
 
 export const metadata: Metadata = { title: 'Galerie' }
 
-export default function Gallery() {
+export default async function Gallery() {
+  if (!await getReadingAccess()) return <AccessRequired />
   return (
     <div className="page-stack">
       <div className="page-heading">

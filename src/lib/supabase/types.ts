@@ -17,9 +17,21 @@ export type ProjectAdmin = {
   invitation_pending: boolean
 }
 
-type Table<Row, Update = never> = {
+
+export type VisitorScope = 'project' | 'upload'
+export type VisitorInvite = {
+  id: string
+  project_id: string
+  label: string
+  scope: VisitorScope
+  created_at: string
+  expires_at: string | null
+  revoked_at: string | null
+}
+
+type Table<Row, Update = never, Insert = never> = {
   Row: Row
-  Insert: never
+  Insert: Insert
   Update: Update
   Relationships: []
 }
@@ -27,6 +39,12 @@ type Table<Row, Update = never> = {
 export type Database = {
   public: {
     Tables: {
+      visitor_invites: Table<
+        VisitorInvite,
+        { token_hash?: string; revoked_at?: string | null; expires_at?: string | null },
+        { project_id: string; label: string; scope: VisitorScope; token_hash: string; expires_at: string | null }
+      >
+      project_milestones: Table<{ id: string; project_id: string; title: string; milestone_date: string | null; is_published: boolean }>
       projects: Table<{ id: string; slug: string; membership_version: number; created_at: string }>
       project_public_settings: Table<
         ProjectSettings & { project_id: string; updated_at: string },
@@ -35,7 +53,9 @@ export type Database = {
     }
     Views: Record<never, never>
     Functions: {
-      read_public_project: { Args: { p_slug: string }; Returns: PublicProject[] }
+      exchange_visitor_invite: { Args: { p_token: string; p_secret: string }; Returns: VisitorScope | null }
+      visitor_access: { Args: { p_secret: string }; Returns: VisitorScope | null }
+      read_visitor_project: { Args: { p_secret: string }; Returns: PublicProject[] }
       list_project_admins: { Args: { p_project_id: string }; Returns: ProjectAdmin[] }
       add_project_admin: {
         Args: { p_project_id: string; p_email: string }

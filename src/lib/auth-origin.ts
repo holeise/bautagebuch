@@ -1,6 +1,6 @@
 import 'server-only'
 
-export function authConfirmUrl() {
+export function appOrigin() {
   try {
     const url = new URL(process.env.APP_ORIGIN ?? '')
     const local = ['localhost', '127.0.0.1'].includes(url.hostname)
@@ -8,8 +8,13 @@ export function authConfirmUrl() {
       (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) ||
       url.username || url.password || url.pathname !== '/' || url.search || url.hash
     ) return null
-    return new URL('/auth/confirm', url.origin).href
+    return url.origin
   } catch {
     return null
   }
+}
+
+export function authConfirmUrl() {
+  const origin = appOrigin()
+  return origin ? new URL('/auth/confirm', origin).href : null
 }

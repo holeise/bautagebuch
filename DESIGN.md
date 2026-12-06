@@ -19,6 +19,6 @@ DM Serif Display setzt die Titel, DM Sans die Fließtexte und Formulare. Beide S
 
 Die obere Navigation zeigt bis einschließlich 720 px ein aufklappbares Menü. Escape schließt das Menü und setzt den Fokus auf den Auslöser zurück. Ein Sprunglink führt zum Hauptinhalt. Das Projekt-Dashboard nutzt auf breiteren Bildschirmen ein zweispaltiges Titelmotiv und mehrspaltige Karten. Interaktive Bedienelemente haben sichtbare Fokusmarkierungen und eine Mindesthöhe von 44 px.
 
-Leerzustände benennen den fehlenden Inhalt. Kennzahlen ohne freigegebene Daten erscheinen mit einem Gedankenstrich. Ein explizit gesetzter Fortschritt von 0 % wird als solcher angezeigt. Asynchrone Formulare zeigen Lade- und Rückmeldestatus. Texte und Fehlermeldungen bleiben in deutscher Sprache. Datumsangaben werden mit `de-DE` und Zeitzone Europe/Berlin formatiert.
+Leerzustände benennen den fehlenden Inhalt. Kennzahlen basieren auf gespeicherten freigegebenen Daten. Ein explizit gesetzter Fortschritt von 0 % wird als solcher angezeigt. Asynchrone Formulare zeigen Lade- und Rückmeldestatus. Texte und Fehlermeldungen bleiben in deutscher Sprache. Datumsangaben werden mit `de-DE` und Zeitzone Europe/Berlin formatiert.
 
-Axe überprüft die öffentlichen Routen auf automatisiert erkennbare WCAG-A/AA-Verstöße. Das Test-Setup prüft Layoutbreiten und Tastaturinteraktionen in Chromium. Reale Geräte und Safari gehören zur manuellen Abnahme.
+Axe überprüft die Einstiegsrouten auf automatisiert erkennbare WCAG-A/AA-Verstöße. Das Test-Setup prüft Layoutbreiten und Tastaturinteraktionen in Chromium. Reale Geräte und Safari gehören zur manuellen Abnahme.

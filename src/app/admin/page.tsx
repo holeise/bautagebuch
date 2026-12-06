@@ -23,7 +23,7 @@ export default async function AdminOverview({ searchParams }: {
       {error || !data ? (
         <p className="notice notice-error" role="alert">Die Projekteinstellungen konnten nicht geladen werden.</p>
       ) : (
-        <p className="notice">{data.is_published ? 'Die Projektdaten sind öffentlich sichtbar.' : 'Die Projektdaten sind noch privat.'}</p>
+        <p className="notice">{data.is_published ? 'Die Projektdaten sind für eingeladene Besucher sichtbar.' : 'Die Projektdaten sind noch privat.'}</p>
       )}
       <div className="grid gap-4 md:grid-cols-2">
         <div className="form-panel section-stack">

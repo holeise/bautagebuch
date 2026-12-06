@@ -1,24 +1,22 @@
 import Link from 'next/link'
 import {
-  ArrowRight, BookOpen, Flag, Hammer, House, Images, Timer, UsersRound,
+  ArrowRight, BookOpen, Flag, Hammer, House,
 } from 'lucide-react'
 import { EmptyState } from '@/components/empty-state'
 import { formatDate } from '@/lib/format'
-import { getPublicProject } from '@/lib/project'
+import { getReadingAccess, getVisitor, readDashboard } from '@/lib/visitor'
+import { AccessRequired } from '@/components/access-required'
+import { redirect } from 'next/navigation'
 
-// Use a live anonymous projection on each request, even if Supabase was absent at build time.
 export const dynamic = 'force-dynamic'
 
-const metrics = [
-  { label: 'Veröffentlichte Bautage', icon: BookOpen },
-  { label: 'Freigegebene Medien', icon: Images },
-  { label: 'Freigegebene Helferstunden', icon: Timer },
-  { label: 'Freigegebene Helferanzahl', icon: UsersRound },
-]
-
 export default async function Dashboard() {
-  const result = await getPublicProject()
-  const project = result.status === 'published' ? result.project : null
+  const access = await getReadingAccess()
+  if (!access) {
+    if ((await getVisitor())?.scope === 'upload') redirect('/beitragen')
+    return <AccessRequired />
+  }
+  const { data: project, error } = await readDashboard(access)
   const progress = project?.progress ?? null
 
   return (
@@ -38,15 +36,7 @@ export default async function Dashboard() {
         </div>
       </section>
 
-      {result.status === 'unconfigured' && (
-        <p className="notice">Die App ist noch nicht mit Supabase verbunden. Projektdaten erscheinen nach der Einrichtung und Freigabe.</p>
-      )}
-      {result.status === 'empty' && (
-        <p className="notice">Für dieses Projekt sind noch keine Angaben zur öffentlichen Anzeige freigegeben.</p>
-      )}
-      {result.status === 'error' && (
-        <p className="notice notice-error" role="alert">Die Projektdaten können gerade nicht geladen werden. Bitte versuche es später erneut.</p>
-      )}
+      {error && <p className="notice notice-error" role="alert">Die Projektdaten können gerade nicht geladen werden.</p>}
 
       <section aria-labelledby="project-status">
         <h2 id="project-status">Projektstand</h2>
@@ -73,19 +63,6 @@ export default async function Dashboard() {
         </div>
       </section>
 
-      <section aria-labelledby="stats">
-        <h2 id="stats">Das Projekt in Zahlen</h2>
-        <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {metrics.map(({ label, icon: Icon }) => (
-            <div key={label} className="panel metric">
-              <Icon size={20} strokeWidth={1.6} aria-hidden />
-              <dt>{label}</dt>
-              <dd><span aria-hidden="true">—</span><span className="sr-only">Keine Daten veröffentlicht</span></dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
       <div className="grid gap-8 md:grid-cols-2">
         <section aria-labelledby="recent">
           <div className="section-heading">
@@ -98,7 +75,7 @@ export default async function Dashboard() {
         </section>
         <section aria-labelledby="milestones">
           <h2 id="milestones" className="mb-4">Meilensteine</h2>
-          {project?.milestones.length ? (
+          {project && "milestones" in project && project.milestones.length ? (
             <ul className="panel milestone-list">
               {project.milestones.map((milestone, index) => (
                 <li key={index}>

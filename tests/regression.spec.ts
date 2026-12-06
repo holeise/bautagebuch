@@ -61,12 +61,19 @@ test('eine gültige Sitzung bleibt von Admin über Übersicht zurück zu Admin e
   expect(response?.headers()['cache-control']).toContain('no-store')
 })
 
-test('Projektänderungen bleiben privat, erscheinen nach Freigabe sofort und überdauern einen erneuten Login', async ({ baseURL, browser, page }) => {
+test('Projektänderungen bleiben privat, erscheinen nach Freigabe sofort und überdauern einen erneuten Login', async ({ baseURL, browser, page, request }) => {
   const anonymous = await browser.newPage({ baseURL, ignoreHTTPSErrors: true })
+  const invite = 'a'.repeat(43)
+  expect((await request.post('http://127.0.0.1:3102/fixture/visitor', { data: { token: invite } })).ok()).toBe(true)
   const publicResponse = await anonymous.goto('/')
   expect(publicResponse?.headers()['cache-control']).toContain('no-store')
   const publicHeading = anonymous.getByRole('heading', { level: 1 })
-  await expect(publicHeading).toHaveText('Unser Hausbau')
+  await expect(publicHeading).toHaveText('Privates Bautagebuch')
+
+  await anonymous.goto('/einladung#' + invite)
+  await expect(anonymous).toHaveURL('/')
+  const cookie = (await anonymous.context().cookies()).find(({ name }) => name === '__Host-hausbau-visitor')
+  expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax', path: '/' })
 
   await login(page)
   const overview = page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link', { name: 'Übersicht' })
@@ -84,9 +91,9 @@ test('Projektänderungen bleiben privat, erscheinen nach Freigabe sofort und üb
   await anonymous.reload()
   await expect(publicHeading).toHaveText('Unser Hausbau')
 
-  await page.getByLabel(/öffentlich anzeigen/).check()
+  await page.getByLabel(/für eingeladene Besucher anzeigen/).check()
   await save.click()
-  await expect(page.getByRole('status')).toContainText('öffentlich sichtbar')
+  await expect(page.getByRole('status')).toContainText('für eingeladene Besucher sichtbar')
 
   await overview.click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Projekt aus dem Praxistest')
@@ -102,9 +109,9 @@ test('Projektänderungen bleiben privat, erscheinen nach Freigabe sofort und üb
   await login(page)
   await page.getByRole('link', { name: 'Einstellungen', exact: true }).click()
   await expect(page.getByRole('textbox', { name: 'Projektname', exact: true })).toHaveValue('Projekt aus dem Praxistest')
-  await expect(page.getByLabel(/öffentlich anzeigen/)).toBeChecked()
+  await expect(page.getByLabel(/für eingeladene Besucher anzeigen/)).toBeChecked()
 
-  await page.getByLabel(/öffentlich anzeigen/).uncheck()
+  await page.getByLabel(/für eingeladene Besucher anzeigen/).uncheck()
   await save.click()
   await expect(page.getByRole('status')).toContainText('privat gespeichert')
   await overview.click()

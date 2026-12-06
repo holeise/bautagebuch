@@ -5,8 +5,8 @@ for (const width of [390, 768, 1024, 1440]) {
   test(`Dashboard ist bei ${width} px bedienbar und hat keinen horizontalen Überlauf`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Unser Hausbau', exact: true })).toBeVisible()
-    await expect(page.getByText('Noch nicht festgelegt')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Privates Bautagebuch', exact: true })).toBeVisible()
+    await expect(page.getByText(/Öffne deinen persönlichen Einladungslink/)).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
 
     await page.keyboard.press('Tab')
@@ -24,7 +24,7 @@ for (const width of [390, 768, 1024, 1440]) {
       await expect(menu).toBeFocused()
       await menu.click()
       await page.getByRole('navigation').getByRole('link', { name: 'Galerie' }).click()
-      await expect(page.getByRole('heading', { name: 'Galerie' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Privates Bautagebuch' })).toBeVisible()
       await expect(menu).toHaveAttribute('aria-expanded', 'false')
     } else {
       await expect(page.getByRole('navigation', { name: 'Hauptnavigation' })).toBeVisible()
@@ -35,9 +35,9 @@ for (const width of [390, 768, 1024, 1440]) {
 
 test('öffentliche Routen zeigen zugängliche Leerzustände', async ({ page }) => {
   for (const [path, title] of [
-    ['/', 'Unser Hausbau'],
-    ['/bautagebuch', 'Bautagebuch'],
-    ['/galerie', 'Galerie'],
+    ['/', 'Privates Bautagebuch'],
+    ['/bautagebuch', 'Privates Bautagebuch'],
+    ['/galerie', 'Privates Bautagebuch'],
     ['/login', 'Admin-Anmeldung'],
   ]) {
     await page.goto(path)

@@ -9,7 +9,8 @@ import './globals.css'
 
 export const metadata: Metadata = {
   title: { default: 'Unser Hausbau', template: '%s · Unser Hausbau' },
-  description: 'Unser Zuhause. Unsere Geschichte. Das öffentliche Bautagebuch von Unser Hausbau.',
+  robots: { index: false, follow: false },
+  description: 'Unser Zuhause. Unsere Geschichte. Das private Bautagebuch von Unser Hausbau.',
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

@@ -26,10 +26,11 @@ export function SiteHeader() {
       }
     }}>
       <div className="site-shell header-inner">
-        <Link href="/" prefetch={false} className="brand" onClick={() => setOpenedOn(null)}>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Require a fresh permission check. */}
+        <a href="/" className="brand" onClick={() => setOpenedOn(null)}>
           <span className="brand-mark"><House size={22} strokeWidth={1.7} aria-hidden /></span>
           Unser Hausbau
-        </Link>
+        </a>
         <button ref={toggle} type="button" className="menu-toggle" aria-expanded={open}
           aria-controls={menuId} onClick={() => setOpenedOn(open ? null : pathname)}>
           {open ? <X size={22} aria-hidden /> : <Menu size={22} aria-hidden />}
@@ -38,8 +39,8 @@ export function SiteHeader() {
         <nav id={menuId} className="primary-nav" data-open={open} aria-label="Hauptnavigation">
           <div className="nav-links">
             {links.map(({ href, label }) => (
-              <Link key={href} href={href} prefetch={href === '/' ? false : undefined} aria-current={pathname === href ? 'page' : undefined}
-                onClick={() => setOpenedOn(null)}>{label}</Link>
+              <a key={href} href={href} aria-current={pathname === href ? 'page' : undefined}
+                onClick={() => setOpenedOn(null)}>{label}</a>
             ))}
           </div>
           <Link className="admin-link" href="/admin" prefetch={false}

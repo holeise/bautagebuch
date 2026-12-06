@@ -42,8 +42,8 @@ export async function saveProjectSettings(_: FormState, values: FormData): Promi
   revalidatePath('/')
   revalidatePath('/admin/einstellungen')
   return { success: data.is_published
-    ? 'Projekteinstellungen gespeichert. Die Angaben sind auf der Übersicht öffentlich sichtbar.'
-    : 'Projekteinstellungen privat gespeichert. Die Angaben bleiben in der öffentlichen Übersicht verborgen.' }
+    ? 'Projekteinstellungen gespeichert. Die Angaben sind auf der Übersicht für eingeladene Besucher sichtbar.'
+    : 'Projekteinstellungen privat gespeichert. Die Angaben bleiben für Besucher verborgen.' }
 }
 
 export async function inviteAdmin(_: FormState, values: FormData): Promise<FormState> {

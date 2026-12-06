@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
 const pages = [
+  { href: '/admin/teilen', label: 'Teilen & Einladen' },
   { href: '/admin', label: 'Übersicht' },
   { href: '/admin/nutzer', label: 'Nutzerverwaltung' },
   { href: '/admin/einstellungen', label: 'Einstellungen' },

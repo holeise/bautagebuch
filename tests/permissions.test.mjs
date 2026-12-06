@@ -122,6 +122,52 @@ test('Projektadmins können nur eigene Einstellungen ändern und eigene Admins a
   })
 })
 
+test('private Einladungen erzwingen Projektscope, Ablauf, RLS und sofortigen Widerruf', async () => {
+  await db.exec(await readFile(new URL('../supabase/migrations/20261206000200_private_access.sql', import.meta.url), 'utf8'))
+  const tokens = ['a'.repeat(43), 'b'.repeat(43), 'c'.repeat(43)]
+  const secrets = ['d'.repeat(43), 'e'.repeat(43), 'f'.repeat(43)]
+  await asRole('authenticated', admin, async () => {
+    await db.query("update public.project_public_settings set phase = 'Rohbau', is_published = true")
+    await db.query(`insert into public.visitor_invites (project_id, label, scope, token_hash, expires_at) values
+      ($1, 'Familie', 'project', sha256(convert_to($2, 'UTF8')), null),
+      ($1, 'Fotos', 'upload', sha256(convert_to($3, 'UTF8')), null),
+      ($1, 'Alt', 'project', sha256(convert_to($4, 'UTF8')), now() - interval '1 day')`, [project, ...tokens])
+    await denied('select token_hash from public.visitor_invites')
+    await denied('select * from public.visitor_sessions')
+    await denied('select public.read_public_project($1)', ['unser-hausbau'])
+  })
+  await asRole('authenticated', otherAdmin, async () => {
+    assert.deepEqual(await values('select label from public.visitor_invites'), [])
+    assert.deepEqual(await values('update public.visitor_invites set revoked_at = now() returning id'), [])
+  })
+  await asRole('anon', null, async () => {
+    await denied('select public.read_public_project($1)', ['unser-hausbau'])
+    await denied('select label from public.visitor_invites')
+    await denied('select * from public.resolve_visitor($1)', [secrets[0]])
+    assert.deepEqual(await values('select * from public.read_visitor_project($1)', [secrets[0]]), [])
+    assert.deepEqual(await values('select public.exchange_visitor_invite($1, $2) as scope', [tokens[2], secrets[2]]), [{ scope: null }])
+    assert.deepEqual(await values('select public.exchange_visitor_invite($1, $2) as scope', [tokens[0], secrets[0]]), [{ scope: 'project' }])
+    assert.deepEqual(await values('select public.exchange_visitor_invite($1, $2) as scope', [tokens[1], secrets[1]]), [{ scope: 'upload' }])
+    assert.deepEqual(await values('select phase, milestones from public.read_visitor_project($1)', [secrets[0]]), [{
+      phase: 'Rohbau', milestones: [{ title: 'Freigegebener Meilenstein', date: null }],
+    }])
+    assert.deepEqual(await values('select * from public.read_visitor_project($1)', [secrets[1]]), [])
+  })
+  const renewed = 'g'.repeat(43)
+  await asRole('authenticated', admin, async () => {
+    await db.query("update public.visitor_invites set token_hash = sha256(convert_to($1, 'UTF8')) where scope = 'project' and label = 'Familie'", [renewed])
+    await db.query("update public.visitor_invites set revoked_at = now() where scope = 'upload'")
+  })
+  await asRole('anon', null, async () => {
+    for (const secret of secrets) {
+      assert.deepEqual(await values('select public.visitor_access($1) as scope', [secret]), [{ scope: null }])
+    }
+    assert.deepEqual(await values('select public.exchange_visitor_invite($1, $2) as scope', [tokens[0], secrets[0]]), [{ scope: null }])
+    assert.deepEqual(await values('select public.exchange_visitor_invite($1, $2) as scope', [renewed, secrets[0]]), [{ scope: 'project' }])
+    assert.deepEqual(await values('select public.visitor_access($1) as scope', [secrets[0]]), [{ scope: 'project' }])
+  })
+})
+
 test('Rollenänderungen sind idempotent und eine Einladung ersetzt keinen bestätigten letzten Admin', async () => {
   await asRole('authenticated', admin, async () => {
     const add = async (email) => (await values('select public.add_project_admin($1, $2) as result', [project, email]))[0].result

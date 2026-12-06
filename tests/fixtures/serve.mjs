@@ -28,6 +28,7 @@ await db.exec(`
   $$;
 `)
 await db.exec(await readFile(new URL('../../supabase/migrations/20261206000100_phase_1.sql', import.meta.url), 'utf8'))
+await db.exec(await readFile(new URL('../../supabase/migrations/20261206000200_private_access.sql', import.meta.url), 'utf8'))
 await db.query('insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())', [adminId, admin.email])
 await db.query("insert into public.projects (id, slug) values ($1, 'unser-hausbau')", [projectId])
 await db.query("insert into public.project_public_settings (project_id, name) values ($1, 'Regressionstest')", [projectId])
@@ -81,6 +82,7 @@ async function handle(request, response) {
       on conflict (project_id) do update set
         name = excluded.name, description = '', phase = '', progress = null, is_published = false
     `, [projectId])
+    await db.query('delete from public.visitor_invites')
     activeSessions.clear()
     refreshSessions.clear()
     return send(204)
@@ -88,6 +90,13 @@ async function handle(request, response) {
 
   if (request.method === 'DELETE' && pathname === '/fixture/settings') {
     await db.query('delete from public.project_public_settings where project_id = $1', [projectId])
+    return send(204)
+  }
+
+  if (pathname === '/fixture/visitor' && request.method === 'POST') {
+    const { token, scope = 'project' } = await body()
+    await db.query(`insert into public.visitor_invites (project_id, label, scope, token_hash)
+      values ($1, 'Browsertest', $2, sha256(convert_to($3, 'UTF8')))`, [projectId, scope, token])
     return send(204)
   }
 
@@ -115,11 +124,22 @@ async function handle(request, response) {
     return send(204)
   }
 
-  if (pathname === '/rest/v1/rpc/read_public_project' && request.method === 'POST') {
-    if (token !== publishableKey) return send(401, { message: 'Public reads must use the anonymous client' })
-    const { p_slug } = await body()
-    const { rows } = await projectQuery(false, (tx) => tx.query('select * from public.read_public_project($1)', [p_slug]))
-    return send(200, rows)
+  if (request.method === 'POST') {
+    const rpc = {
+      '/rest/v1/rpc/visitor_access': ['select public.visitor_access($1) as result', ['p_secret'], true],
+      '/rest/v1/rpc/exchange_visitor_invite': ['select public.exchange_visitor_invite($1, $2) as result', ['p_token', 'p_secret'], true],
+      '/rest/v1/rpc/read_visitor_project': ['select * from public.read_visitor_project($1)', ['p_secret'], false],
+    }[pathname]
+    if (rpc) {
+      const [sql, keys, scalar] = rpc
+      const input = await body()
+      const { rows } = await projectQuery(authenticated, (tx) => tx.query(sql, keys.map((key) => input[key])))
+      return send(200, scalar ? rows[0].result : rows)
+    }
+  }
+
+  if (pathname === '/rest/v1/project_milestones' && request.method === 'GET') {
+    return send(200, [])
   }
   if (pathname === '/rest/v1/projects' && request.method === 'GET') {
     const slug = searchParams.get('slug')?.replace(/^eq\./, '')
@@ -130,7 +150,8 @@ async function handle(request, response) {
     const id = searchParams.get('project_id')?.replace(/^eq\./, '')
     if (request.method === 'GET') {
       const { rows } = await projectQuery(authenticated, (tx) => tx.query(
-        'select name, description, phase, progress, is_published from public.project_public_settings where project_id = $1', [id],
+        'select name, description, phase, progress, is_published from public.project_public_settings where project_id = $1 and (not $2 or is_published)',
+        [id, searchParams.get('is_published') === 'eq.true'],
       ))
       return send(200, rows)
     }

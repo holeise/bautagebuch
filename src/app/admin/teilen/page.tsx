@@ -1,0 +1,42 @@
+import type { Metadata } from 'next'
+import { changeInvitation, createInvitation } from '@/app/actions/visitor'
+import { InvitationForm } from '@/components/invitation-form'
+import { formatDate } from '@/lib/format'
+import { requireProjectAdmin } from '@/lib/project'
+
+export const metadata: Metadata = { title: 'Teilen & Einladen' }
+
+export default async function SharePage() {
+  const { client, projectId } = await requireProjectAdmin()
+  const { data, error } = await client.from('visitor_invites')
+    .select('id, label, scope, expires_at, revoked_at').eq('project_id', projectId).order('created_at', { ascending: false })
+
+  const now = new Date().toISOString()
+  return <div className="page-stack">
+    <div className="page-heading">
+      <h1>Teilen &amp; Einladen</h1>
+      <p>Wer den Link hat, kann den zugehörigen Zugang öffnen. Teile Links und QR-Codes vertraulich.</p>
+    </div>
+    <section className="form-panel section-stack">
+      <h2>Einladungslink erstellen</h2>
+      <InvitationForm action={createInvitation} />
+    </section>
+    <section className="section-stack">
+      <h2>Erstellte Zugänge</h2>
+      {error && <p className="notice notice-error" role="alert">Die Zugänge konnten nicht geladen werden.</p>}
+      {data?.length === 0 && <p>Du hast noch keine Zugänge erstellt.</p>}
+      {data?.map((invite) => {
+        const revoked = Boolean(invite.revoked_at)
+        const expired = invite.expires_at && invite.expires_at <= now
+        return <details key={invite.id} className="form-panel">
+          <summary className="cursor-pointer py-2 font-semibold">{invite.label} · {revoked ? 'Deaktiviert' : expired ? 'Abgelaufen' : 'Aktiv'}</summary>
+          <div className="section-stack">
+            <p>{invite.scope === 'project' ? 'Bautagebuch und Übersicht' : 'Nur Beiträge einreichen'}
+              {invite.expires_at ? ` · Ablauf am ${formatDate(invite.expires_at)}` : ' · Ohne Ablaufdatum'}</p>
+            <InvitationForm action={changeInvitation.bind(null, invite.id)} change revoked={revoked} />
+          </div>
+        </details>
+      })}
+    </section>
+  </div>
+}

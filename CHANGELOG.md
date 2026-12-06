@@ -1,5 +1,10 @@
 # Changelog
 
+## In Entwicklung · Version 2.0
+
+- Private Besucher- und Upload-Zugänge mit verwaltbaren Einladungen, zeitlich begrenzten Sitzungen, Rotation und Widerruf. QR-Code, PNG- und PDF-Export werden lokal erzeugt.
+- Projektdaten erscheinen nur mit gültigem Zugriff. Die bisherige anonyme Projektion ist gesperrt.
+
 ## 0.1.0 – Phase 1
 
 - Öffentliche Übersicht mit aktuellem Projektstand, manueller Fortschrittsanzeige, Meilensteinen und Leerzuständen für Bautagebuch, Galerie und Kennzahlen.
