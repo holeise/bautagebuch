@@ -48,6 +48,9 @@ await db.exec(await readFile(new URL('../../supabase/migrations/20261206000500_c
 await db.exec(await readFile(new URL('../../supabase/migrations/20261206000600_guest_media.sql', import.meta.url), 'utf8'))
 await db.exec(await readFile(new URL('../../supabase/migrations/20261206000700_inline_media.sql', import.meta.url), 'utf8'))
 await db.exec(await readFile(new URL('../../supabase/migrations/20261206000800_photo_annotations.sql', import.meta.url), 'utf8'))
+for (const migration of ['20261206000900_helpers.sql', '20261206001000_contacts.sql', '20261206001100_budget.sql', '20261206001200_documents.sql']) {
+  await db.exec(await readFile(new URL('../../supabase/migrations/' + migration, import.meta.url), 'utf8'))
+}
 await db.query('insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())', [adminId, admin.email])
 await db.query("insert into public.projects (id, slug) values ($1, 'unser-hausbau')", [projectId])
 await db.query("insert into public.project_public_settings (project_id, name) values ($1, 'Regressionstest')", [projectId])
@@ -55,7 +58,7 @@ await db.query('insert into public.project_members (project_id, user_id) values 
 
 function newSession() {
   const expiry = Math.floor(Date.now() / 1000) + 3600
-  const json = (value) => Buffer.from(JSON.stringify(value, (key, val) => ['day_date', 'contribution_date'].includes(key) && typeof val === 'string' ? val.slice(0, 10) : val)).toString('base64url')
+  const json = (value) => Buffer.from(JSON.stringify(value, (key, val) => ['day_date', 'contribution_date', 'entry_date', 'due_date'].includes(key) && typeof val === 'string' ? val.slice(0, 10) : val)).toString('base64url')
   const accessToken = [
     json({ typ: 'JWT', alg: 'HS256' }),
     json({ sub: adminId, exp: expiry, session_id: randomUUID() }),
@@ -87,7 +90,7 @@ async function handle(request, response) {
   const token = request.headers.authorization?.replace(/^Bearer /, '')
   function send(status, value) {
     response.writeHead(status, { 'Content-Type': 'application/json' })
-    response.end(value === undefined ? undefined : JSON.stringify(value, (key, val) => ['day_date', 'contribution_date'].includes(key) && typeof val === 'string' ? val.slice(0, 10) : val))
+    response.end(value === undefined ? undefined : JSON.stringify(value, (key, val) => ['day_date', 'contribution_date', 'entry_date', 'due_date'].includes(key) && typeof val === 'string' ? val.slice(0, 10) : val))
   }
   async function bytes() {
     const chunks = []
@@ -104,6 +107,8 @@ async function handle(request, response) {
       on conflict (project_id) do update set
         name = excluded.name, description = '', phase = '', progress = null, is_published = false
     `, [projectId])
+    await db.exec(`delete from public.project_documents; delete from public.budget_entries; delete from public.budget_positions;
+      delete from public.budget_settings; delete from public.contacts; delete from public.helper_work; delete from public.helpers; delete from public.helper_visibility;`)
     await db.exec('delete from public.visitor_contributions; delete from public.project_media; delete from public.visitor_invites; delete from public.journal_days;')
     await db.query('delete from public.guest_media')
     objects.clear()
@@ -124,6 +129,17 @@ async function handle(request, response) {
     await db.query(`insert into public.visitor_invites (project_id, label, scope, token_hash)
       values ($1, 'Browsertest', $2, sha256(convert_to($3, 'UTF8')))`, [projectId, scope, token])
     return send(204)
+  }
+
+  if (pathname === '/fixture/verwaltung' && request.method === 'POST') {
+    const helper = (await db.query("insert into public.helpers (project_id, name) values ($1, 'Testhelferin') returning id", [projectId])).rows[0].id
+    const day = (await db.query("insert into public.journal_days (project_id, title, day_date) values ($1, 'Mauerwerk', '2026-04-04') returning id", [projectId])).rows[0].id
+    const contact = (await db.query("insert into public.contacts (project_id, company, phone) values ($1, 'Testfirma', '+49 30 555000') returning id", [projectId])).rows[0].id
+    const position = (await db.query("insert into public.budget_positions (project_id, title, planned_cents, contact_id, day_id) values ($1, 'Mauerwerk', 80000, $2, $3) returning id", [projectId, contact, day])).rows[0].id
+    const invoice = (await db.query(`insert into public.budget_entries (project_id, position_id, kind, reference, entry_date, due_date, amount_cents)
+      values ($1, $2, 'invoice', 'Testrechnung 01', '2026-04-04', '2026-04-30', 65432) returning id`, [projectId, position])).rows[0].id
+    await db.query('insert into public.budget_settings values ($1, 150000)', [projectId])
+    return send(200, { helper, day, contact, position, invoice })
   }
 
   const service = request.headers.apikey === serviceKey && token === serviceKey
@@ -247,6 +263,9 @@ async function handle(request, response) {
       '/rest/v1/rpc/read_visitor_guest_media': [
         'select * from public.read_visitor_guest_media($1, $2, $3)', ['p_secret', 'p_day_id', 'p_asset'], false,
       ],
+      '/rest/v1/rpc/admin_helper_totals': ['select * from public.admin_helper_totals($1)', ['p_project'], false],
+      '/rest/v1/rpc/visitor_helper_totals': ['select * from public.visitor_helper_totals($1)', ['p_secret'], false],
+      '/rest/v1/rpc/admin_budget_totals': ['select * from public.admin_budget_totals($1)', ['p_project'], false],
       '/rest/v1/rpc/read_visitor_contributions': [
         'select * from public.read_visitor_contributions($1, $2)', ['p_secret', 'p_day_id'], false,
       ],
@@ -291,6 +310,51 @@ async function handle(request, response) {
   const sendRows = (rows) => send(200, request.headers.accept === 'application/vnd.pgrst.object+json' ? rows[0] : rows)
   const project = equals('project_id')
   const id = equals('id')
+  if (pathname === '/rest/v1/helper_work' && request.method === 'POST') {
+    const input = await body()
+    const { rows } = await projectQuery(authenticated, (tx) => tx.query(`
+      insert into public.helper_work (project_id, helper_id, day_id, minutes, activity) values ($1, $2, $3, $4, $5) returning id`,
+    [input.project_id, input.helper_id, input.day_id, input.minutes, input.activity]))
+    return sendRows(rows)
+  }
+
+  if (pathname === '/rest/v1/budget_entries' && request.method === 'POST') {
+    const input = await body()
+    const { rows } = await projectQuery(authenticated, (tx) => tx.query(`
+      insert into public.budget_entries (project_id, position_id, parent_id, kind, reference, entry_date, due_date, amount_cents)
+      values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
+    [input.project_id, input.position_id, input.parent_id, input.kind, input.reference, input.entry_date, input.due_date, input.amount_cents]))
+    return sendRows(rows)
+  }
+
+  const projectReads = {
+    '/rest/v1/helpers': 'helpers',
+    '/rest/v1/helper_work_report': 'helper_work_report',
+    '/rest/v1/helper_visibility': 'helper_visibility',
+    '/rest/v1/contacts': 'contacts',
+    '/rest/v1/budget_settings': 'budget_settings',
+    '/rest/v1/budget_entries': 'budget_entries',
+    '/rest/v1/budget_positions': 'budget_positions',
+    '/rest/v1/budget_summary': 'budget_summary',
+    '/rest/v1/budget_invoice_status': 'budget_invoice_status',
+    '/rest/v1/project_documents': 'project_documents',
+  }
+  if (request.method === 'GET' && projectReads[pathname]) {
+    const table = projectReads[pathname]
+    const clauses = ['project_id = $1']
+    const args = [project]
+    for (const key of ['id', 'helper_id', 'day_id', 'position_id', 'contact_id']) {
+      const expected = equals(key)
+      if (!expected) continue
+      args.push(expected)
+      clauses.push(key + ' = $' + args.length)
+    }
+    const { rows } = await projectQuery(authenticated, (tx) => tx.query(
+      `select * from public.${table} where ${clauses.join(' and ')}`, args,
+    ))
+    return sendRows(rows)
+  }
+
   if (pathname === '/rest/v1/published_media') {
     const { rows } = await projectQuery(authenticated, (tx) => tx.query(
       'select * from public.published_media where project_id = $1 and ($2::uuid is null or day_id = $2)',

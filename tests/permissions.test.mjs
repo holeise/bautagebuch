@@ -454,6 +454,85 @@ test('Medienblöcke akzeptieren nur zum Bautag gehörende freigegebene Medien un
   })
 })
 
+test('Helferzeiten sind eindeutig, projektbezogen und nur als ausdrücklich freigegebene Summe sichtbar', async () => {
+  await db.exec(await readFile(new URL('../supabase/migrations/20261206000900_helpers.sql', import.meta.url), 'utf8'))
+  const day = (await values("select id from public.journal_days where title = 'Neuer Bautag'"))[0].id
+  const secret = 'p'.repeat(43)
+  let helper
+  await asRole('authenticated', admin, async () => {
+    helper = (await values("insert into public.helpers (project_id, name, contact) values ($1, 'Helferin', 'Privater Kontakt') returning id", [project]))[0].id
+    const insert = "insert into public.helper_work (project_id, helper_id, day_id, minutes, activity) values ($1, $2, $3, $4, 'Schalung')"
+    await db.query(insert, [project, helper, day, 95])
+    await assert.rejects(db.query(insert, [project, helper, day, 45]), { code: '23505' })
+    await assert.rejects(db.query("update public.helper_work set minutes = -6"), { code: '23514' })
+    assert.deepEqual(await values('select * from public.admin_helper_totals($1)', [project]), [{ helper_count: 1, minutes: 95 }])
+  })
+  await asRole('authenticated', otherAdmin, async () => {
+    assert.deepEqual(await values('select * from public.helper_work_report'), [])
+    await assert.rejects(db.query('insert into public.helper_work (project_id, helper_id, day_id, minutes) values ($1,$2,$3,30)',
+      [otherProject, helper, day]), { code: '23503' })
+  })
+  await asRole('anon', null, async () => {
+    await denied('select * from public.helpers')
+    assert.deepEqual(await values('select * from public.visitor_helper_totals($1)', [secret]), [])
+  })
+  await asRole('authenticated', admin, async () => {
+    await db.query('insert into public.helper_visibility values ($1,true)', [project])
+  })
+  await asRole('anon', null, async () => {
+    assert.deepEqual(await values('select * from public.visitor_helper_totals($1)', [secret]), [{ helper_count: 1, minutes: 95 }])
+    assert.deepEqual(await values('select * from public.visitor_helper_totals($1)', ['o'.repeat(43)]), [])
+  })
+})
+
+test('Budget und Kontakte sind privat, Teilzahlungen werden exakt verrechnet und Belege bleiben projektbezogen', async () => {
+  for (const migration of ['20261206001000_contacts.sql', '20261206001100_budget.sql', '20261206001200_documents.sql']) {
+    await db.exec(await readFile(new URL('../supabase/migrations/' + migration, import.meta.url), 'utf8'))
+  }
+  let position
+  let contact
+  let invoice
+  await asRole('authenticated', admin, async () => {
+    contact = (await values("insert into public.contacts (project_id, company) values ($1, 'Testfirma') returning id", [project]))[0].id
+    const insertPos = "insert into public.budget_positions (project_id, title, planned_cents, contact_id) values ($1, 'Rohbau', 95000, $2) returning id"
+    position = (await values(insertPos, [project, contact]))[0].id
+    await db.query('insert into public.budget_settings values ($1, 150000)', [project])
+    const entry = async (kind, ref, amount, parent = null) => (await values(`
+      insert into public.budget_entries (project_id, position_id, kind, reference, entry_date, amount_cents, parent_id)
+      values ($1, $2, $3, $4, date '2026-03-10', $5, $6) returning id`, [project, position, kind, ref, amount, parent]))[0].id
+    await entry('offer', 'Angebot', 120000)
+    const order = await entry('order', 'Auftrag', 100000)
+    await entry('variation', 'Nachtrag', 15000, order)
+    invoice = await entry('invoice', 'Rechnung-1', 80000, order)
+    await entry('payment', 'Teilzahlung A', 10000, invoice)
+    await entry('payment', 'Teilzahlung B', 20000, invoice)
+    await assert.rejects(entry('payment', 'Falscher Typ', 7000, order), { code: '23503' })
+    await assert.rejects(entry('payment', 'Zu viel', 50001, invoice), { code: '23514' })
+    await assert.rejects(entry('invoice', 'rechnung-1', 80000, order), { code: '23505' })
+    await assert.rejects(db.query('update public.budget_entries set amount_cents = 29999 where id = $1', [invoice]), { code: '23514' })
+    assert.deepEqual(await values('select * from public.admin_budget_totals($1)', [project]), [{
+      limit_cents: 150000, planned: 95000, committed: 115000, paid: 30000, outstanding: 50000, forecast: 115000,
+    }])
+    await db.query(`insert into public.project_documents (project_id, position_id, entry_id, original_name, mime, bytes)
+      values ($1, $2, $3, 'Rechnung.pdf', 'application/pdf', 200)`, [project, position, invoice])
+    await assert.rejects(db.query('delete from public.budget_entries where id = $1', [invoice]), { code: '23001' })
+  })
+  await asRole('authenticated', otherAdmin, async () => {
+    assert.deepEqual(await values('select * from public.budget_summary'), [])
+    assert.deepEqual(await values('select * from public.budget_invoice_status'), [])
+    assert.deepEqual(await values('select * from public.contacts'), [])
+    assert.deepEqual(await values('select * from public.project_documents'), [])
+    await assert.rejects(db.query(`insert into public.project_documents (project_id, contact_id, original_name, mime, bytes)
+      values ($1, $2, 'Fremder Beleg.pdf', 'application/pdf', 200)`, [otherProject, contact]), { code: '23503' })
+  })
+  await asRole('anon', null, async () => {
+    for (const table of ['budget_entries', 'budget_summary', 'budget_invoice_status', 'contacts', 'project_documents']) {
+      await denied(`select * from public.${table}`)
+    }
+    await denied('select * from public.admin_budget_totals($1)', [project])
+  })
+})
+
 test('Rollenänderungen sind idempotent und eine Einladung ersetzt keinen bestätigten letzten Admin', async () => {
   await asRole('authenticated', admin, async () => {
     const add = async (email) => (await values('select public.add_project_admin($1, $2) as result', [project, email]))[0].result

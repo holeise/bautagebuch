@@ -1,3 +1,7 @@
+import type { ProjectDocument } from '../document-fields'
+import type { BudgetEntry, BudgetPosition, BudgetSummary, BudgetTotals, InvoiceStatus } from '../budget-fields'
+import type { Contact, ContactFields } from '../contact-fields'
+import type { Helper, HelperWork, HelperWorkRow } from '../helper-fields'
 import type { Annotation } from '../photo-annotations'
 import type { GuestAsset, GuestMime, GuestPreview, GuestPreviewMime, GuestState } from '../guest-media-fields'
 import type { Contribution } from '../contribution-fields'
@@ -46,6 +50,14 @@ type Table<Row, Update = never, Insert = never> = {
 export type Database = {
   public: {
     Tables: {
+      project_documents: Table<ProjectDocument, Pick<ProjectDocument, 'state'>, Omit<ProjectDocument, 'state' | 'created_at'>>
+      budget_settings: Table<{ project_id: string; limit_cents: number }, { limit_cents: number }, { project_id: string; limit_cents: number }>
+      budget_positions: Table<BudgetPosition, Omit<BudgetPosition, 'id' | 'created_at' | 'project_id'>, Omit<BudgetPosition, 'id' | 'created_at'>>
+      budget_entries: Table<BudgetEntry, Pick<BudgetEntry, 'reference' | 'entry_date' | 'due_date' | 'amount_cents'>, Omit<BudgetEntry, 'id' | 'created_at'>>
+      contacts: Table<Contact, ContactFields, ContactFields & { project_id: string }>
+      helpers: Table<Helper, Omit<Helper, 'id' | 'project_id' | 'created_at'>, Omit<Helper, 'id' | 'created_at'>>
+      helper_work: Table<HelperWork, Pick<HelperWork, 'minutes' | 'activity'>, Omit<HelperWork, 'id' | 'created_at'>>
+      helper_visibility: Table<{ project_id: string; share_totals: boolean }, { share_totals: boolean }, { project_id: string; share_totals: boolean }>
       guest_media: Table<GuestAsset>
       visitor_contributions: Table<Contribution,
         Pick<Contribution, 'day_id' | 'contribution_date' | 'author_name' | 'message' | 'status'>>
@@ -67,6 +79,9 @@ export type Database = {
       >
     }
     Views: {
+      budget_summary: Table<BudgetSummary>
+      budget_invoice_status: Table<InvoiceStatus>
+      helper_work_report: Table<HelperWorkRow>
       approved_guest_media: Table<GuestPreview>
       published_media: Table<MediaCard & { project_id: string; day_date: string; position: number }>
     }
@@ -102,6 +117,9 @@ export type Database = {
       complete_guest_media_cleanup: { Args: { p_operation: string; p_assets: string[] }; Returns: number }
       read_visitor_contributions: { Args: { p_secret: string; p_day_id: string }; Returns: Pick<Contribution, 'id' | 'message'>[] }
       end_visitor_session: { Args: { p_secret: string }; Returns: undefined }
+      admin_budget_totals: { Args: { p_project: string }; Returns: BudgetTotals[] }
+      admin_helper_totals: { Args: { p_project: string }; Returns: { helper_count: number; minutes: number }[] }
+      visitor_helper_totals: { Args: { p_secret: string }; Returns: { helper_count: number; minutes: number }[] }
       read_visitor_photo_annotations: { Args: { p_secret: string; p_ids: string[] }; Returns: { id: string; annotations: Annotation[] }[] }
       read_visitor_media: {
         Args: { p_secret: string; p_day_id: string | null; p_media_id: string | null; p_offset: number; p_limit: number }

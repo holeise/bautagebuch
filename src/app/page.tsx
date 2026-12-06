@@ -1,3 +1,4 @@
+import { formatMinutes } from '@/lib/helper-fields'
 import {
   ArrowRight, BookOpen, Flag, Hammer, House,
 } from 'lucide-react'
@@ -23,8 +24,9 @@ export default async function Dashboard() {
     if (visitor?.scope === 'day') redirect('/bautagebuch')
     return <AccessRequired />
   }
-  const [{ data: project, error }, { data: days, error: daysError }, dayCount, { data: photos }, mediaCount] = await Promise.all([
+  const [{ data: project, error }, { data: days, error: daysError }, dayCount, { data: photos }, mediaCount, { data: helperTotals }] = await Promise.all([
     readDashboard(access), readDays(access, { limit: 3 }), countDays(access), readMedia(access, { limit: 6 }), countMedia(access),
+    access.kind === 'visitor' ? access.client.rpc('visitor_helper_totals', { p_secret: access.secret }).maybeSingle() : { data: null },
   ])
   const hero = photos?.find((photo) => photo.is_cover) ?? photos?.[0]
   const progress = project?.progress ?? null
@@ -77,6 +79,11 @@ export default async function Dashboard() {
           </div>
         </div>
       </section>
+
+      {helperTotals && <section className="panel section-stack p-4">
+        <h2>Gemeinsam gebaut</h2>
+        <p>{helperTotals.helper_count} beteiligte Personen · {formatMinutes(helperTotals.minutes)}</p>
+      </section>}
 
       {photos && photos.length > 0 && <section className="section-stack">
         <h2>Neueste Bilder</h2>

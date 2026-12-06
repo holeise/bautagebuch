@@ -28,6 +28,7 @@ export default async function EditJournal({ params }: { params: Promise<{ id: st
     {mediaError && <p className="notice notice-error" role="alert">Die Medienliste konnte nicht geladen werden.</p>}
     <JournalEditor id={id} initial={{ title, day_date, summary, phase, trade, weather, work_done, moments, open_issues, next_steps, blocks }}
       media={media} initialVersion={version} publishedVersion={published.data?.published_version ?? null} />
+    <Link href={`/admin/helfer?bautag=${id}`} className="button button-secondary">Arbeitszeiten zu diesem Bautag</Link>
     <details className="form-panel">
       <summary className="cursor-pointer py-2 font-semibold">Bautag löschen</summary>
       <ActionForm action={deleteJournalDay.bind(null, id)} submit="Endgültig löschen">
