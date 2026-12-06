@@ -1,15 +1,19 @@
 # Roadmap
 
-Die fachlichen Anforderungen stehen in [PROJECT.md](PROJECT.md).
+[Lastenheft 2.0](PROJECT.md) · [Implementierungscheckliste](CODEX_PHASE_02.md)
 
-| Phase | Umfang |
+| Abschnitt | Arbeit |
 | --- | --- |
-| 1 | Next.js-Grundgerüst, Designsystem, öffentliche Übersicht, Bautagebuch- und Galerierouten, Supabase-Login, Projektverwaltung, Mitgliederrechte und Datenbankmigration |
-| 2 | Bautage mit veröffentlichbarem Editor, Medien, Helfer und Arbeitsstunden |
-| 3 | Widerrufbare QR-Uploads, private Quarantäne, Medieneingang und ausdrückliche Freigabe |
-| 4 | Budget und Kontakte |
-| 5 | Besprechungen, Apple Pencil und Audio |
-| 6 | Wetter, KI, Mängel, Bauzeitenplan und Bildmarkierungen |
-| 7 | PDF, Excel, Archiv, PWA, Optimierung und Wiederherstellungstest |
+| A | Getesteter Ausgangsstand, Dokumentation, Datenbank- und Zugriffsschutz |
+| B | Gästeeinladungen, QR-Codes, private Sitzungen und Widerruf |
+| C | Bautage, Editor, Medien und Apple-Fotoauswahl |
+| D | Besucherbeiträge, Quarantäne und Medieneingang |
+| E | Helfer, Budget und Kontakte |
+| F | Besprechungen, Zeichenfläche und Audio |
+| G | Bauzeitenplan und Mängel |
+| H | Wetter und optionale KI |
+| I | Export, Backup, Archiv und PWA |
+| J | Sicherheit, Bedienbarkeit, Tests und Dokumentation |
 
-Phase 2 soll auf den projektbezogenen Fremdschlüsseln und der Trennung zwischen privaten Quelldaten und öffentlichen Projektionen aufbauen. Helferprofile erhalten eine eigene Identität unabhängig von Auth-Konten. Bautage, Helferstunden und freigegebene Medien liefern die späteren Dashboard-Kennzahlen.
+
+Der Fortsetzungsstand liefert Funktionen in sämtlichen Modulen. Der [Entwicklungsbericht](PHASE_02_FORTSETZUNG.md) hält fachliche Restarbeiten und noch nicht ausgeführte Abnahmen fest. Die [Implementierungscheckliste](CODEX_PHASE_02.md) trennt diese Punkte von den vorhandenen Funktionen.

@@ -1,3 +1,17 @@
+import type { WeatherReading, WeatherSource } from '../weather-fields'
+import type { Defect, DefectHistory, DefectPhoto } from '../defect-fields'
+import type { ProjectTask } from '../schedule-fields'
+import type { Meeting } from '../meeting-fields'
+import type { ProjectDocument } from '../document-fields'
+import type { BudgetEntry, BudgetPosition, BudgetSummary, BudgetTotals, InvoiceStatus } from '../budget-fields'
+import type { Contact, ContactFields } from '../contact-fields'
+import type { Helper, HelperWork, HelperWorkRow } from '../helper-fields'
+import type { Annotation } from '../photo-annotations'
+import type { GuestAsset, GuestMime, GuestPreview, GuestPreviewMime, GuestState } from '../guest-media-fields'
+import type { Contribution } from '../contribution-fields'
+import type { MediaCard, MediaRow } from '../media-fields'
+import type { JournalCard, JournalDay, JournalDraft, PublishedDay } from '../journal-fields'
+
 export type Milestone = { title: string; date: string | null }
 
 export type PublicProject = {
@@ -17,9 +31,22 @@ export type ProjectAdmin = {
   invitation_pending: boolean
 }
 
-type Table<Row, Update = never> = {
+
+export type VisitorScope = 'project' | 'upload' | 'day'
+export type VisitorInvite = {
+  id: string
+  project_id: string
+  day_id: string | null
+  label: string
+  scope: VisitorScope
+  created_at: string
+  expires_at: string | null
+  revoked_at: string | null
+}
+
+type Table<Row, Update = never, Insert = never> = {
   Row: Row
-  Insert: never
+  Insert: Insert
   Update: Update
   Relationships: []
 }
@@ -27,15 +54,124 @@ type Table<Row, Update = never> = {
 export type Database = {
   public: {
     Tables: {
+      project_weather_settings: Table<{ project_id: string; latitude: number; longitude: number; provider_enabled: boolean },
+        { latitude: number; longitude: number; provider_enabled: boolean },
+        { project_id: string; latitude: number; longitude: number; provider_enabled: boolean }>
+      day_weather: Table<WeatherReading & { project_id: string; day_id: string; weather_date: string; updated_at: string }>
+      defects: Table<Defect, Omit<Defect, 'id' | 'project_id' | 'created_at' | 'updated_at'>, Omit<Defect, 'id' | 'created_at' | 'updated_at'>>
+      defect_history: Table<DefectHistory>
+      defect_photos: Table<DefectPhoto, Pick<DefectPhoto, 'stage'>, Omit<DefectPhoto, 'created_at'>>
+      meetings: Table<Meeting, Pick<Meeting, 'notes' | 'sketch' | 'background_id'>, Pick<Meeting, 'project_id' | 'title' | 'meeting_date'>>
+      meeting_contacts: Table<{ project_id: string; meeting_id: string; contact_id: string }>
+      project_tasks: Table<ProjectTask, Omit<ProjectTask, 'project_id' | 'id' | 'created_at'>, Omit<ProjectTask, 'id' | 'created_at'>>
+      project_documents: Table<ProjectDocument, Pick<ProjectDocument, 'state'>, Omit<ProjectDocument, 'state' | 'created_at'>>
+      budget_settings: Table<{ project_id: string; limit_cents: number }, { limit_cents: number }, { project_id: string; limit_cents: number }>
+      budget_positions: Table<BudgetPosition, Omit<BudgetPosition, 'id' | 'created_at' | 'project_id'>, Omit<BudgetPosition, 'id' | 'created_at'>>
+      budget_entries: Table<BudgetEntry, Pick<BudgetEntry, 'reference' | 'entry_date' | 'due_date' | 'amount_cents'>, Omit<BudgetEntry, 'id' | 'created_at'>>
+      contacts: Table<Contact, ContactFields, ContactFields & { project_id: string }>
+      helpers: Table<Helper, Omit<Helper, 'id' | 'project_id' | 'created_at'>, Omit<Helper, 'id' | 'created_at'>>
+      helper_work: Table<HelperWork, Pick<HelperWork, 'minutes' | 'activity'>, Omit<HelperWork, 'id' | 'created_at'>>
+      helper_visibility: Table<{ project_id: string; share_totals: boolean }, { share_totals: boolean }, { project_id: string; share_totals: boolean }>
+      guest_media: Table<GuestAsset>
+      visitor_contributions: Table<Contribution,
+        Pick<Contribution, 'day_id' | 'contribution_date' | 'author_name' | 'message' | 'status'>>
+      project_media: Table<MediaRow,
+        Partial<Pick<MediaRow, 'day_id' | 'preview_bytes' | 'status' | 'captured_on' | 'caption' | 'position' | 'is_published' | 'is_cover' | 'annotations'>>,
+        Pick<MediaRow, 'id' | 'project_id' | 'day_id' | 'original_name' | 'original_mime' | 'original_bytes'>>
+      journal_days: Table<JournalDay, JournalDraft, Pick<JournalDraft, 'title' | 'day_date'> & { project_id: string }>
+      journal_publications: Table<PublishedDay & { project_id: string; published_version: number; published_at: string }>
+      visitor_invites: Table<
+        VisitorInvite,
+        { token_hash?: string; revoked_at?: string | null; expires_at?: string | null },
+        { project_id: string; label: string; scope: VisitorScope; token_hash: string; expires_at: string | null; day_id?: string | null }
+      >
+      project_milestones: Table<{ id: string; project_id: string; title: string; milestone_date: string | null; is_published: boolean }>
       projects: Table<{ id: string; slug: string; membership_version: number; created_at: string }>
       project_public_settings: Table<
         ProjectSettings & { project_id: string; updated_at: string },
         Partial<ProjectSettings>
       >
     }
-    Views: Record<never, never>
+    Views: {
+      budget_summary: Table<BudgetSummary>
+      budget_invoice_status: Table<InvoiceStatus>
+      helper_work_report: Table<HelperWorkRow>
+      guest_gallery: Table<GuestPreview & { day_date: string }>
+      approved_guest_media: Table<GuestPreview>
+      published_media: Table<MediaCard & { project_id: string; day_date: string; position: number }>
+    }
     Functions: {
-      read_public_project: { Args: { p_slug: string }; Returns: PublicProject[] }
+      submit_visitor_contribution: {
+        Args: { p_secret: string; p_id: string; p_day_id: string | null; p_date: string | null; p_name: string; p_message: string }
+        Returns: 'saved' | 'invalid' | 'limited' | 'forbidden'
+      }
+      submit_visitor_contribution_with_media: {
+        Args: { p_secret: string; p_id: string; p_day_id: string | null; p_date: string | null; p_name: string; p_message: string; p_assets: string[] }
+        Returns: 'saved' | 'invalid' | 'limited' | 'forbidden'
+      }
+      reserve_guest_media: {
+        Args: { p_secret: string; p_id: string; p_batch: string; p_name: string; p_mime: GuestMime; p_bytes: number }
+        Returns: { project_id: string; state: GuestState; may_sign: boolean }[]
+      }
+      claim_guest_media: {
+        Args: { p_secret: string; p_id: string; p_batch: string; p_operation: string }
+        Returns: Pick<GuestAsset, 'project_id' | 'original_mime' | 'original_bytes' | 'state'>[]
+      }
+      complete_guest_media: {
+        Args: { p_secret: string; p_id: string; p_operation: string; p_state: GuestState; p_mime: GuestPreviewMime | null; p_bytes: number | null }
+        Returns: boolean
+      }
+      visitor_guest_gallery: {
+        Args: { p_secret: string; p_offset: number; p_limit: number }
+        Returns: Omit<GuestPreview, 'project_id'>[]
+      }
+      count_visitor_guest_gallery: { Args: { p_secret: string }; Returns: number }
+      read_visitor_guest_media: {
+        Args: { p_secret: string; p_day_id: string | null; p_asset: string | null }
+        Returns: GuestPreview[]
+      }
+      claim_expired_guest_media: {
+        Args: { p_project: string | null; p_operation: string }
+        Returns: Pick<GuestAsset, 'id' | 'project_id'>[]
+      }
+      complete_guest_media_cleanup: { Args: { p_operation: string; p_assets: string[] }; Returns: number }
+      read_visitor_contributions: { Args: { p_secret: string; p_day_id: string }; Returns: Pick<Contribution, 'id' | 'message'>[] }
+      end_visitor_session: { Args: { p_secret: string }; Returns: undefined }
+      save_day_weather: {
+        Args: { p_project: string; p_day: string; p_version: number; p_condition: string; p_temperature: number | null;
+          p_precipitation: number | null; p_wind: number | null; p_source: WeatherSource; p_summary: string }
+        Returns: boolean
+      }
+      reserve_assistant_request: { Args: { p_project: string; p_limit: number }; Returns: boolean }
+      save_meeting_detail: {
+        Args: { p_project: string; p_id: string; p_title: string; p_date: string; p_time: string | null;
+          p_company: string; p_trade: string; p_participants: string; p_contacts: string[] }
+        Returns: boolean
+      }
+      admin_budget_totals: { Args: { p_project: string }; Returns: BudgetTotals[] }
+      admin_helper_totals: { Args: { p_project: string }; Returns: { helper_count: number; minutes: number }[] }
+      visitor_helper_totals: { Args: { p_secret: string }; Returns: { helper_count: number; minutes: number }[] }
+      read_visitor_photo_annotations: { Args: { p_secret: string; p_ids: string[] }; Returns: { id: string; annotations: Annotation[] }[] }
+      read_visitor_media: {
+        Args: { p_secret: string; p_day_id: string | null; p_media_id: string | null; p_offset: number; p_limit: number }
+        Returns: MediaCard[]
+      }
+      resolve_visitor_preview: { Args: { p_secret: string; p_media_id: string }; Returns: string | null }
+      project_media_usage: { Args: { p_project_id: string }; Returns: number }
+      count_visitor_media: { Args: { p_secret: string }; Returns: number }
+      change_journal_publication: {
+        Args: { p_project_id: string; p_day_id: string; p_version: number; p_publish: boolean }
+        Returns: boolean
+      }
+      read_visitor_days: {
+        Args: { p_secret: string; p_day_id: string | null; p_before: string | null; p_after: string | null; p_offset: number; p_limit: number; p_query: string | null; p_phase: string | null; p_trade: string | null }
+        Returns: JournalCard[]
+      }
+      count_visitor_days: { Args: { p_secret: string }; Returns: number }
+      read_visitor_day: { Args: { p_secret: string; p_day_id: string }; Returns: PublishedDay[] }
+      exchange_visitor_invite: { Args: { p_token: string; p_secret: string }; Returns: VisitorScope | null }
+      visitor_access: { Args: { p_secret: string }; Returns: VisitorScope | null }
+      read_visitor_project: { Args: { p_secret: string }; Returns: PublicProject[] }
       list_project_admins: { Args: { p_project_id: string }; Returns: ProjectAdmin[] }
       add_project_admin: {
         Args: { p_project_id: string; p_email: string }

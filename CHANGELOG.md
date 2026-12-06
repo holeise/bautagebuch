@@ -1,5 +1,21 @@
 # Changelog
 
+## In Entwicklung · Version 2.0
+
+- Fortsetzung mit gemeinsam eingereichten Gastfotos, Videos und Texten, privater Quarantäne, Web-Vorschauen, Freigabe und RLS-geschützter Bereinigung.
+- Inline-Medienblöcke und nicht destruktive Markierungen für Projektfotos.
+- Helfer und Arbeitszeiten, Baukosten mit Teilzahlungen, Kontakte und private Belege.
+- Besprechungen, Zeichnungen, Audio, Bauzeitenplan, Meilensteine und Mängelverwaltung.
+- Private Wetterdaten, optionaler selbst betriebener KI-Assistent, PDF/XLSX/CSV/ZIP und eine installierbare PWA ohne privaten Offline-Cache.
+
+### Erster Entwicklungszwischenstand
+
+- Private Besucher- und Upload-Zugänge mit verwaltbaren Einladungen, zeitlich begrenzten Sitzungen, Rotation und Widerruf. QR-Code, PNG- und PDF-Export werden lokal erzeugt.
+- Projektdaten erscheinen nur mit gültigem Zugriff. Die bisherige anonyme Projektion ist gesperrt.
+- Bautage mit versioniertem Texteditor, automatischem Speichern, Vorschau, Timeline, Kalender und getrennter Veröffentlichung.
+- Private Foto-Originale, direkte Storage-Uploads, getrennte WebP-Vorschauen und Freigabe je Foto.
+- Kontofreie Textbeiträge mit Vorschau und Statusprüfung im Medieneingang.
+
 ## 0.1.0 – Phase 1
 
 - Öffentliche Übersicht mit aktuellem Projektstand, manueller Fortschrittsanzeige, Meilensteinen und Leerzuständen für Bautagebuch, Galerie und Kennzahlen.

@@ -1,24 +1,34 @@
-import Link from 'next/link'
+import { formatMinutes } from '@/lib/helper-fields'
 import {
-  ArrowRight, BookOpen, Flag, Hammer, House, Images, Timer, UsersRound,
+  ArrowRight, BookOpen, Flag, Hammer, House,
 } from 'lucide-react'
 import { EmptyState } from '@/components/empty-state'
 import { formatDate } from '@/lib/format'
-import { getPublicProject } from '@/lib/project'
+import { getReadingAccess, getVisitor, readDashboard } from '@/lib/visitor'
+import { countDays, readDays } from '@/lib/journal'
+import { readMedia, countMedia, countGuestGallery } from '@/lib/media'
+import { MediaGallery } from '@/components/media-gallery'
+import { JournalCards } from '@/components/journal-content'
+import { AccessRequired } from '@/components/access-required'
+import Link from 'next/link'
+import { leaveVisitorSession } from './actions/contribution'
+import { redirect } from 'next/navigation'
 
-// Use a live anonymous projection on each request, even if Supabase was absent at build time.
 export const dynamic = 'force-dynamic'
 
-const metrics = [
-  { label: 'Veröffentlichte Bautage', icon: BookOpen },
-  { label: 'Freigegebene Medien', icon: Images },
-  { label: 'Freigegebene Helferstunden', icon: Timer },
-  { label: 'Freigegebene Helferanzahl', icon: UsersRound },
-]
-
 export default async function Dashboard() {
-  const result = await getPublicProject()
-  const project = result.status === 'published' ? result.project : null
+  const access = await getReadingAccess()
+  if (!access) {
+    const visitor = await getVisitor()
+    if (visitor?.scope === 'upload') redirect('/beitragen')
+    if (visitor?.scope === 'day') redirect('/bautagebuch')
+    return <AccessRequired />
+  }
+  const [{ data: project, error }, { data: days, error: daysError }, dayCount, { data: photos }, mediaCount, guestCount, { data: helperTotals }] = await Promise.all([
+    readDashboard(access), readDays(access, { limit: 3 }), countDays(access), readMedia(access, { limit: 6 }), countMedia(access), countGuestGallery(access),
+    access.kind === 'visitor' ? access.client.rpc('visitor_helper_totals', { p_secret: access.secret }).maybeSingle() : { data: null },
+  ])
+  const hero = photos?.find((photo) => photo.is_cover) ?? photos?.[0]
   const progress = project?.progress ?? null
 
   return (
@@ -30,23 +40,20 @@ export default async function Dashboard() {
           <p className="hero-description">
             {project?.description || 'Hier sammeln wir die Etappen unseres Hausbaus. Begleite uns vom ersten Bauschritt bis zum Einzug.'}
           </p>
-          <Link href="/bautagebuch" className="button">Zum Bautagebuch <ArrowRight size={17} aria-hidden /></Link>
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Recheck visitor authorization. */}
+          <a href="/bautagebuch" className="button">Zum Bautagebuch <ArrowRight size={17} aria-hidden /></a>
+          {access.kind === 'visitor' && <Link href="/beitragen" prefetch={false} className="button button-secondary">Fotos &amp; Erlebnisse beitragen</Link>}
         </div>
-        <div className="hero-art" role="img" aria-label="Platzhalter für das Titelbild des Bauprojekts">
+        {hero ? <figure className="hero-art overflow-hidden">
+          {/* eslint-disable-next-line @next/next/no-img-element -- Enforce authorization in the image request. */}
+          <img className="absolute inset-0 h-full w-full object-cover" src={`/api/medien/${hero.id}`} alt={hero.caption} />
+        </figure> : <div className="hero-art" role="img" aria-label="Platzhalter für das Titelbild des Bauprojekts">
           <div className="art-arch" aria-hidden="true"><House size={82} strokeWidth={0.75} /></div>
           <span aria-hidden="true">Titelbild folgt</span>
-        </div>
+        </div>}
       </section>
 
-      {result.status === 'unconfigured' && (
-        <p className="notice">Die App ist noch nicht mit Supabase verbunden. Projektdaten erscheinen nach der Einrichtung und Freigabe.</p>
-      )}
-      {result.status === 'empty' && (
-        <p className="notice">Für dieses Projekt sind noch keine Angaben zur öffentlichen Anzeige freigegeben.</p>
-      )}
-      {result.status === 'error' && (
-        <p className="notice notice-error" role="alert">Die Projektdaten können gerade nicht geladen werden. Bitte versuche es später erneut.</p>
-      )}
+      {error && <p className="notice notice-error" role="alert">Die Projektdaten können gerade nicht geladen werden.</p>}
 
       <section aria-labelledby="project-status">
         <h2 id="project-status">Projektstand</h2>
@@ -73,32 +80,31 @@ export default async function Dashboard() {
         </div>
       </section>
 
-      <section aria-labelledby="stats">
-        <h2 id="stats">Das Projekt in Zahlen</h2>
-        <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {metrics.map(({ label, icon: Icon }) => (
-            <div key={label} className="panel metric">
-              <Icon size={20} strokeWidth={1.6} aria-hidden />
-              <dt>{label}</dt>
-              <dd><span aria-hidden="true">—</span><span className="sr-only">Keine Daten veröffentlicht</span></dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+      {helperTotals && <section className="panel section-stack p-4">
+        <h2>Gemeinsam gebaut</h2>
+        <p>{helperTotals.helper_count} beteiligte Personen · {formatMinutes(helperTotals.minutes)}</p>
+      </section>}
+
+      {mediaCount !== null && guestCount !== null && <p className="panel p-4">{mediaCount + guestCount} freigegebene Fotos und Videos</p>}
+      {photos && photos.length > 0 && <section className="section-stack">
+        <h2>Neueste Bilder</h2>
+        <MediaGallery media={photos} />
+      </section>}
 
       <div className="grid gap-8 md:grid-cols-2">
         <section aria-labelledby="recent">
           <div className="section-heading">
             <h2 id="recent">Letzte Bautage</h2>
-            <Link href="/bautagebuch" className="text-link">Alle Bautage <ArrowRight size={15} aria-hidden /></Link>
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Recheck visitor authorization. */}
+            <a href="/bautagebuch" className="text-link">Alle Bautage <ArrowRight size={15} aria-hidden /></a>
           </div>
-          <EmptyState icon={BookOpen} title="Hier beginnt das Bautagebuch.">
-            Es sind noch keine Bautage veröffentlicht.
-          </EmptyState>
+          {dayCount !== null && <p className="mb-3 text-muted">{dayCount} veröffentlichte Bautage</p>}
+          {daysError ? <p className="notice notice-error" role="alert">Die letzten Bautage konnten nicht geladen werden.</p>
+            : days?.length ? <JournalCards days={days} /> : <EmptyState icon={BookOpen} title="Es sind noch keine Bautage veröffentlicht." />}
         </section>
         <section aria-labelledby="milestones">
           <h2 id="milestones" className="mb-4">Meilensteine</h2>
-          {project?.milestones.length ? (
+          {project && "milestones" in project && project.milestones.length ? (
             <ul className="panel milestone-list">
               {project.milestones.map((milestone, index) => (
                 <li key={index}>
@@ -111,6 +117,9 @@ export default async function Dashboard() {
           ) : <EmptyState icon={Flag} title="Noch keine Meilensteine veröffentlicht" />}
         </section>
       </div>
+      {access.kind === 'visitor' && <form action={leaveVisitorSession}>
+        <button className="button button-secondary" type="submit">Besuch beenden</button>
+      </form>}
     </div>
   )
 }

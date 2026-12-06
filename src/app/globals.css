@@ -142,7 +142,7 @@ progress::-moz-progress-bar { background-color: #874730; }
 .form-stack { display: grid; gap: 1rem; min-width: 0; }
 .field { display: grid; gap: .28rem; font-weight: 600; min-width: 0; }
 .field small { font-weight: 400; color: var(--color-muted); }
-.field input, .field textarea {
+.field input, .field textarea, .field select {
   width: 100%; padding: .65rem .75rem; min-height: 46px; background: white;
   border: 1px solid #a79888; border-radius: 8px; font-size: 1rem; color: var(--color-espresso); font-weight: 400;
 }

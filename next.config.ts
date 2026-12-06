@@ -2,6 +2,8 @@ import type { NextConfig } from 'next'
 
 const config: NextConfig = {
   poweredByHeader: false,
+  serverExternalPackages: ['exifr', 'ffmpeg-static'],
+  outputFileTracingIncludes: { '/beitragen': ['./node_modules/ffmpeg-static/ffmpeg'] },
   async headers() {
     return [
       {
@@ -9,15 +11,14 @@ const config: NextConfig = {
         headers: [
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'X-Frame-Options', value: 'DENY' },
-          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
         ],
       },
-      ...['/admin/:path*', '/login', '/passwort/:path*', '/auth/:path*'].map((source) => ({
+      ...['/', '/bautagebuch/:path*', '/galerie', '/admin/:path*', '/login', '/passwort/:path*', '/auth/:path*', '/einladung', '/api/:path*', '/beitragen', '/datenschutz'].map((source) => ({
         source,
         headers: [
           { key: 'Cache-Control', value: 'private, no-store' },
-          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
-          { key: 'Referrer-Policy', value: 'no-referrer' },
         ],
       })),
     ]

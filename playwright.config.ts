@@ -13,7 +13,7 @@ export default defineConfig({
   // The regression projects share a fixture database.
   workers: 1,
   projects: [
-    { name: 'public', testMatch: '**/public.spec.ts', use: { baseURL, ...chromium } },
+    { name: 'public', testMatch: ['**/public.spec.ts', '**/logic.spec.ts'], use: { baseURL, ...chromium } },
     { ...regression, name: 'regression-chromium', use: { ...regression.use, ...chromium } },
     ...(process.env.PLAYWRIGHT_WEBKIT === '1' ? [{
       ...regression, name: 'regression-webkit', use: { ...regression.use, browserName: 'webkit' as const },

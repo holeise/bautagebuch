@@ -5,8 +5,8 @@ for (const width of [390, 768, 1024, 1440]) {
   test(`Dashboard ist bei ${width} px bedienbar und hat keinen horizontalen Überlauf`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Unser Hausbau', exact: true })).toBeVisible()
-    await expect(page.getByText('Noch nicht festgelegt')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Privates Bautagebuch', exact: true })).toBeVisible()
+    await expect(page.getByText(/Öffne deinen persönlichen Einladungslink/)).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
 
     await page.keyboard.press('Tab')
@@ -24,7 +24,7 @@ for (const width of [390, 768, 1024, 1440]) {
       await expect(menu).toBeFocused()
       await menu.click()
       await page.getByRole('navigation').getByRole('link', { name: 'Galerie' }).click()
-      await expect(page.getByRole('heading', { name: 'Galerie' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Privates Bautagebuch' })).toBeVisible()
       await expect(menu).toHaveAttribute('aria-expanded', 'false')
     } else {
       await expect(page.getByRole('navigation', { name: 'Hauptnavigation' })).toBeVisible()
@@ -35,9 +35,9 @@ for (const width of [390, 768, 1024, 1440]) {
 
 test('öffentliche Routen zeigen zugängliche Leerzustände', async ({ page }) => {
   for (const [path, title] of [
-    ['/', 'Unser Hausbau'],
-    ['/bautagebuch', 'Bautagebuch'],
-    ['/galerie', 'Galerie'],
+    ['/', 'Privates Bautagebuch'],
+    ['/bautagebuch', 'Privates Bautagebuch'],
+    ['/galerie', 'Privates Bautagebuch'],
     ['/login', 'Admin-Anmeldung'],
   ]) {
     await page.goto(path)
@@ -63,4 +63,25 @@ test('direkte Admin-URLs geben ohne Konfiguration keine privaten Inhalte aus', a
   await expect(page.getByText('Öffne zuerst deinen Einladungs- oder Passwort-Link.')).toBeVisible()
   await page.goto('/auth/confirm?type=invite')
   await expect(page.getByRole('main').getByRole('alert')).toContainText('Dieser Link ist ungültig')
+})
+
+test('ein direkter Vorschauabruf ohne Sitzung gibt keine privaten Bytes aus', async ({ request }) => {
+  const response = await request.get('/api/medien/30000000-0000-4000-8000-000000000001')
+  expect(response.status()).toBe(404)
+  expect(response.headers()['cache-control']).toContain('no-store')
+  expect(await response.body()).toHaveLength(0)
+})
+
+
+test('die PWA hat ein Manifest und zeigt offline eine neutrale Seite ohne Daten-Cache', async ({ context, page, request }) => {
+  const response = await request.get('/manifest.webmanifest')
+  expect(response.ok()).toBe(true)
+  expect(await response.json()).toMatchObject({ name: 'Unser Hausbau', display: 'standalone', start_url: '/' })
+  await page.goto('/')
+  await page.evaluate(async () => { await navigator.serviceWorker.ready })
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true)
+  await context.setOffline(true)
+  await page.goto('/bautagebuch')
+  await expect(page.getByRole('heading', { name: 'Keine Verbindung' })).toBeVisible()
+  expect(await page.evaluate(() => caches.keys())).toEqual([])
 })
