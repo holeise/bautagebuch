@@ -30,9 +30,15 @@ RLS ist auf allen Projekttabellen aktiv. Migration `20261206000200_private_acces
 6. Lade ein neues Konto ein und nimm den Link aus dem Testpostfach an. Setze ein Passwort, melde dich ab und wieder an. Prüfe, dass ein ungültiger oder wiederverwendeter Link fehlschlägt. Wiederhole den Ablauf mit „Passwort vergessen“. Prüfe außerdem, dass ein bestehendes bestätigtes Testkonto nach dem Hinzufügen Projektzugriff erhält. Stelle sicher, dass öffentliche Selbstregistrierung fehlschlägt.
 7. Versuche mit nur einem bestätigten Admin und einer offenen Einladung den bestätigten Admin zu entfernen. Nach Bestätigung eines zweiten Admins starte aus zwei unterschiedlichen Sitzungen gleichzeitig den Entzug der jeweils eigenen Mitgliedschaft per RPC. Genau ein Entzug darf gelingen. Überprüfe in der verbleibenden Sitzung den Mitgliederbestand und in der entzogenen Sitzung den direkten URL- und API-Zugriff.
 
+## Bautage, Fotos und Beiträge
+
+- `20261206000300_journal.sql` legt `journal_days` und `journal_publications` an. Die Versionsnummer verhindert das Überschreiben neuerer Entwürfe. Der Veröffentlichungs-RPC verlangt die gespeicherte Entwurfsversion und kopiert geprüfte Felder atomar. Zugänge für einzelne Bautage verwenden einen projektbezogenen Fremdschlüssel.
+- `20261206000400_media.sql` legt `project_media`, das lesebeschränkte View `published_media` und die privaten Buckets `house-originals` und `house-previews` an. Objektpfade verwenden ausschließlich Projekt- und Medien-UUIDs. Die Storage-Policies gestatten Zugriff auf registrierte Objekte nur für Projektadmins. Die Besucherprojektion verlangt einen veröffentlichten Bautag und ein freigegebenes Foto. Bautag-Löschung hebt die Zuordnung auf und erhält die Originale.
+- `20261206000500_contributions.sql` legt `visitor_contributions` an. Der anonyme Einreichungs-RPC setzt den Projektkontext aus der Sitzung, akzeptiert höchstens zwölf Beiträge pro Stunde und Einladung und garantiert wiederholbare Übermittlung mit derselben Beitrags-ID. Ein Upload-Zugang muss ein freies Datum verwenden. Veröffentlichte Beiträge benötigen geprüften Status und einen veröffentlichten Bautag. Die Autorenangabe bleibt im Adminbereich.
+
 ## Storage und Wiederherstellung
 
-Phase 1 legt keine Buckets an. Ab Phase 2 liegen Originale in privaten Buckets mit projektbezogenen Storage-Policies. Freigegebene Derivate liegen getrennt und werden erst nach ausdrücklicher Freigabe ausgeliefert. Vor Veröffentlichung müssen sensible Metadaten entfernt werden. QR-Uploads landen später in privater Quarantäne. Die Zuordnung zwischen Originalen und Derivaten soll über stabile IDs exportierbar sein. Ein Datenbankbackup ist separat von Storage-Dateien zu sichern und wiederherzustellen.
+Originale und WebP-Vorschauen belegen gemeinsam Speicher. Die Anzeige summiert die reservierten Originalgrößen und erzeugten Vorschauen pro Projekt. Speicher- und Transferverbrauch des gesamten Supabase-Projekts steht im Anbieter-Dashboard. Datenbank- und Auth-Backups sichern keine Objekte aus Storage. Sichere beide Buckets getrennt, falls du schon vor dem Archivmodul Testmaterial behalten willst. Ein automatisches ZIP-Archiv und ein verifizierter Wiederherstellungsweg für den gesamten Bestand bleiben offen. Verwende für Wiederherstellungstests ausschließlich eine neue isolierte Instanz.
 
 ## Rückrollen
 

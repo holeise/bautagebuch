@@ -4,10 +4,10 @@ Ziel ist die vollständig nutzbare private Bautagebuch- und Bauverwaltungsanwend
 
 ## Implementierungscheckliste
 
-- [x] A · Phase 1 sichern, Anforderungen dokumentieren, alte anonyme Projektion mit versionierter Migration sperren.
-- [ ] B · Private Sitzungen, Linkverwaltung und QR-Export. Einladungen für einzelne Bautage nach Aufbau des Bautagebuchs.
-- [ ] C · Bautagebuch, Block-Editor, Medien, Fotomediathek, Titelbilder, Galerien und Markierungen.
-- [ ] D · Anonyme Beiträge, Quarantäne, Typprüfung, Medienprüfung und Freigabe.
+- [x] A · Phase 1 gesichert, Anforderungen dokumentiert, alte anonyme Projektion mit versionierter Migration gesperrt.
+- [x] B · Private Sitzungen, Projekt-, Einzel- und Beitragslinks, Verwaltung, Rotation, Widerruf, QR-PNG und QR-PDF implementiert. Geräte- und Storage-Abnahme folgt in J.
+- [ ] C · Bautage, Textblock-Editor, getrennte Veröffentlichung, Timeline, Kalender und Fotoverwaltung implementiert. Offen sind Helferbezüge, Video, Medienblöcke, Bildmarkierungen, Speicherbereinigung und iPad-Integrationstest.
+- [ ] D · Textbeiträge mit Datum oder Bautag, Vorschau, Limits, Prüfung, Zuordnung und Freigabe implementiert. Offen sind Gast-Fotos/Videos, private Quarantäne und deren Freigabe.
 - [ ] E · Helfer und Arbeitszeiten, Kontakte, Budget und Belege.
 - [ ] F · Besprechungen, Stifteingabe, Audio und Protokolle.
 - [ ] G · Bauzeitenplan und Mängel.
@@ -20,3 +20,5 @@ Nach jedem größeren Arbeitsschritt Tests und eigenständiger Git-Commit. Offen
 ## Abnahme und Lieferumfang
 
 Privatzugriff für direkte URLs, Data API, Medien, Sitzungen und Exporte nach Rolle und Projekt testen. Anonyme Erstanfragen, abgelaufene und widerrufene Einladungen, QR-Einstieg, echte Admin-Anmeldung, Navigation, Logout und gespeicherte Einstellungen prüfen. Getrennte Datenbankprojekte mit synthetischen Konten nutzen. Fachliche Tests decken CRUD, Upload-/Freigabefluss, fehlerfreie Stunden-/Budgetberechnung, Teilzahlungen, Verknüpfungen, Exportdateien und PWA ab. ESLint, TypeScript, PostgreSQL-Tests, Production Build, Chromium und nach Möglichkeit WebKit ausführen. iPhone, iPad und Desktop in Hoch- und Querformat testen. Die Preview-Einrichtung, Migrationen, Umgebungsvariablen, Rückfalloptionen und iPad-Abnahme im Review dokumentieren.
+
+[Zwischenbericht und iPad-Abnahme](PHASE_02_BERICHT.md) · [Sicherheit](SECURITY.md)

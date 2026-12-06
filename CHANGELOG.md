@@ -4,6 +4,9 @@
 
 - Private Besucher- und Upload-Zugänge mit verwaltbaren Einladungen, zeitlich begrenzten Sitzungen, Rotation und Widerruf. QR-Code, PNG- und PDF-Export werden lokal erzeugt.
 - Projektdaten erscheinen nur mit gültigem Zugriff. Die bisherige anonyme Projektion ist gesperrt.
+- Bautage mit versioniertem Texteditor, automatischem Speichern, Vorschau, Timeline, Kalender und getrennter Veröffentlichung.
+- Private Foto-Originale, direkte Storage-Uploads, getrennte WebP-Vorschauen und Freigabe je Foto.
+- Kontofreie Textbeiträge mit Vorschau und Statusprüfung im Medieneingang.
 
 ## 0.1.0 – Phase 1
 

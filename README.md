@@ -19,7 +19,7 @@ Die App läuft unter `http://localhost:3000`. Kopiere für die Anbindung `.env.e
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Projekt-URL aus Supabase |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Öffentlicher Publishable Key, alternativ kompatibler Legacy-Anon-Key |
-| `SUPABASE_SERVICE_ROLE_KEY` | Serverseitiger Supabase-Service-Role-Key. Erforderlich für neue Admin-Einladungen per E-Mail. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Serverseitiger Supabase-Service-Role-Key. Erforderlich für neue Admin-Einladungen per E-Mail und Besucher-Fotovorschauen. |
 | `APP_ORIGIN` | Feste App-Origin pro Umgebung, ohne Pfad. Für lokale Entwicklung beispielsweise `http://localhost:3000`. Erforderlich für E-Mail-Links und private Einladungslinks. |
 
 ## Supabase einrichten
@@ -81,7 +81,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Mit bereits installiertem Chromium kann der Pfad über `PLAYWRIGHT_CHROMIUM_EXECUTABLE` gesetzt werden. Die Browsertests starten den Production Build einmal ohne Konfiguration und einmal mit einem lokalen HTTP-Testdienst für Supabase Auth und PostgREST. Der Testdienst verwendet synthetische Sitzungen und führt die versionierte Migration in PostgreSQL über PGlite aus. Für die Session-Regressionen wird mit OpenSSL ein temporäres HTTPS-Zertifikat erzeugt. Getestet werden Navigation, Reload, Tabwechsel, Session-Refresh und Logout sowie Speichern, Freigabe und Rücknahme der Freigabe.
+Mit bereits installiertem Chromium kann der Pfad über `PLAYWRIGHT_CHROMIUM_EXECUTABLE` gesetzt werden. Die Browsertests starten den Production Build einmal ohne Konfiguration und einmal mit einem lokalen HTTP-Testdienst für Supabase Auth und PostgREST. Der Testdienst verwendet synthetische Sitzungen und führt die versionierten Migrationen in PostgreSQL über PGlite aus. Für die Session-Regressionen wird mit OpenSSL ein temporäres HTTPS-Zertifikat erzeugt. Getestet werden Navigation, Reload, Tabwechsel, Session-Refresh und Logout sowie Speichern, Freigabe und Rücknahme der Freigabe.
 
 WebKit lässt sich separat prüfen.
 
@@ -92,4 +92,4 @@ PLAYWRIGHT_WEBKIT=1 npm run test:browser -- --project=regression-webkit
 
 Der lokale Testdienst prüft die Anwendungslogik. Die [Datenbank-Testmatrix](DATABASE.md) beschreibt die Abnahme von Auth, Mail und Data API mit einer isolierten Supabase-Instanz. Prüfe iPhone und iPad zusätzlich mit Safari auf realen Geräten.
 
-[Design und Zustände](DESIGN.md) · [Datenbank und Rückrollen](DATABASE.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
+[Zwischenbericht und iPad-Abnahme](PHASE_02_BERICHT.md) · [Sicherheit](SECURITY.md) · [Design und Zustände](DESIGN.md) · [Datenbank und Rückrollen](DATABASE.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
