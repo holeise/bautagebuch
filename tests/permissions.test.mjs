@@ -614,6 +614,76 @@ test('Wetterstandort und Assistenzkontingent sind privat, Wetteränderungen blei
   })
 })
 
+test('Archivjobs werden automatisch erfasst, erfordern Prüfsumme und Cloud-Bestätigung und sperren widerrufene Mac-Clients', async () => {
+  await db.exec(await readFile(new URL('../supabase/migrations/20261206001700_icloud_archive.sql', import.meta.url), 'utf8'))
+  const token = 'z'.repeat(43)
+  const otherToken = 'y'.repeat(43)
+  const hash = 'a'.repeat(64)
+  const path = 'Unser Hausbau/2026/Bautag/Originalfotos/test.jpg'
+  let asset
+  let client
+  await asRole('authenticated', admin, async () => {
+    client = (await values("insert into public.archive_clients(project_id,name,secret_hash) values ($1,'Test-Mac',sha256(convert_to($2,'UTF8'))) returning id", [project, token]))[0].id
+    assert.ok((await values('select id from public.archive_assets')).length > 0)
+    await denied('select secret_hash from public.archive_clients')
+    await denied('select public.archive_claim($1)', [token])
+  })
+  await asRole('authenticated', otherAdmin, async () => {
+    await db.query("insert into public.archive_clients(project_id,name,secret_hash) values ($1,'Fremder Mac',sha256(convert_to($2,'UTF8')))", [otherProject, otherToken])
+    assert.deepEqual(await values('select id from public.archive_assets'), [])
+  })
+  await asRole('service_role', null, async () => {
+    assert.deepEqual(await values('select id from public.archive_claim($1)', ['x'.repeat(43)]), [])
+    assert.deepEqual(await values('select id from public.archive_claim($1)', [otherToken]), [{ id: null }])
+    const [claimed] = await values('select id, lease, project_id, sha256 from public.archive_claim($1)', [token])
+    asset = claimed
+    assert.ok(asset.id && asset.lease)
+    assert.equal(asset.project_id, project)
+    assert.equal(asset.sha256, null)
+    const prepare = 'select public.archive_prepare($1,$2,$3,$4,$5) as ready'
+    assert.deepEqual(await values(prepare, [token, asset.id, asset.lease, hash, path]), [{ ready: true }])
+    const [retry] = await values('select id, lease, proposed_path from public.archive_claim($1)', [token])
+    assert.deepEqual(retry, { id: asset.id, lease: asset.lease, proposed_path: path })
+    const result = "select public.archive_result($1,$2,$3,$4,'uploaded',null) as ok"
+    assert.deepEqual(await values(result, [otherToken, asset.id, asset.lease, hash]), [{ ok: false }])
+    assert.deepEqual(await values(result, [token, asset.id, asset.lease, 'b'.repeat(64)]), [{ ok: false }])
+    assert.deepEqual(await values(result, [token, asset.id, asset.lease, hash]), [{ ok: true }])
+  })
+  await asRole('authenticated', admin, async () => {
+    assert.deepEqual(await values('select state, cloud_indicator from public.archive_assets where id = $1', [asset.id]), [{ state: 'verified', cloud_indicator: 'uploaded' }])
+    assert.deepEqual(await values("select * from public.archive_begin_maintenance($1,$2,'remove')", [project, asset.id]), [])
+    assert.deepEqual(await values('select public.confirm_archive_copy($1,$2,$3) as ok', [project, asset.id, hash]), [{ ok: true }])
+    assert.deepEqual(await values("select * from public.archive_begin_maintenance($1,$2,'remove')", [project, asset.id]), [])
+    await db.query('update public.archive_clients set revoked_at = now() where id = $1', [client])
+    await db.query('update public.archive_clients set revoked_at = null where id = $1', [client])
+    const [revoked] = await values('select revoked_at from public.archive_clients where id = $1', [client])
+    assert.ok(revoked.revoked_at)
+  })
+  await db.query("update public.archive_assets set confirmed_at = now() - interval '31 days' where id = $1", [asset.id])
+  let maintenance
+  await asRole('authenticated', admin, async () => {
+    const [row] = await values("select operation from public.archive_begin_maintenance($1,$2,'remove')", [project, asset.id])
+    maintenance = row.operation
+    await denied("select public.archive_finish_maintenance($1,$2,$3,'archive_only')", [project, asset.id, maintenance])
+  })
+  await asRole('service_role', null, async () => {
+    assert.deepEqual(await values('select id from public.archive_claim($1)', [token]), [])
+    assert.deepEqual(await values("select public.archive_finish_maintenance($1,$2,$3,'archive_only') as ok", [project, asset.id, maintenance]), [{ ok: true }])
+  })
+  await asRole('authenticated', admin, async () => {
+    const [row] = await values("select operation from public.archive_begin_maintenance($1,$2,'restore')", [project, asset.id])
+    maintenance = row.operation
+    assert.deepEqual(await values('select sha256 from public.archive_get_restore($1,$2,$3)', [project, asset.id, maintenance]), [{ sha256: hash }])
+  })
+  await asRole('service_role', null, async () => {
+    assert.deepEqual(await values("select public.archive_finish_maintenance($1,$2,$3,'online') as ok", [project, asset.id, maintenance]), [{ ok: true }])
+  })
+  await asRole('anon', null, async () => {
+    await denied('select id from public.archive_assets')
+    await denied('select public.archive_claim($1)', [token])
+  })
+})
+
 test('Rollenänderungen sind idempotent und eine Einladung ersetzt keinen bestätigten letzten Admin', async () => {
   await asRole('authenticated', admin, async () => {
     const add = async (email) => (await values('select public.add_project_admin($1, $2) as result', [project, email]))[0].result

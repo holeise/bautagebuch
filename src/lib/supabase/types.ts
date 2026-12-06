@@ -1,3 +1,4 @@
+import type { ArchiveAsset, ArchiveClient, ArchiveError, ArchiveIndicator, ArchiveJob, ArchiveMaintenance, ArchiveSettings, ArchiveStats } from '../archive-fields'
 import type { WeatherReading, WeatherSource } from '../weather-fields'
 import type { Defect, DefectHistory, DefectPhoto } from '../defect-fields'
 import type { ProjectTask } from '../schedule-fields'
@@ -58,6 +59,9 @@ export type Database = {
         { latitude: number; longitude: number; provider_enabled: boolean },
         { project_id: string; latitude: number; longitude: number; provider_enabled: boolean }>
       day_weather: Table<WeatherReading & { project_id: string; day_id: string; weather_date: string; updated_at: string }>
+      archive_assets: Table<ArchiveAsset>
+      archive_clients: Table<ArchiveClient, { revoked_at: string }, { project_id: string; name: string; secret_hash: string }>
+      archive_settings: Table<ArchiveSettings, Omit<ArchiveSettings, 'project_id'>, ArchiveSettings>
       defects: Table<Defect, Omit<Defect, 'id' | 'project_id' | 'created_at' | 'updated_at'>, Omit<Defect, 'id' | 'created_at' | 'updated_at'>>
       defect_history: Table<DefectHistory>
       defect_photos: Table<DefectPhoto, Pick<DefectPhoto, 'stage'>, Omit<DefectPhoto, 'created_at'>>
@@ -137,6 +141,18 @@ export type Database = {
       complete_guest_media_cleanup: { Args: { p_operation: string; p_assets: string[] }; Returns: number }
       read_visitor_contributions: { Args: { p_secret: string; p_day_id: string }; Returns: Pick<Contribution, 'id' | 'message'>[] }
       end_visitor_session: { Args: { p_secret: string }; Returns: undefined }
+      archive_claim: { Args: { p_secret: string }; Returns: ArchiveJob[] }
+      archive_prepare: { Args: { p_secret: string; p_id: string; p_lease: string; p_sha: string; p_path: string }; Returns: boolean }
+      archive_result: {
+        Args: { p_secret: string; p_id: string; p_lease: string; p_sha: string | null; p_cloud: ArchiveIndicator | null; p_error: ArchiveError | null }
+        Returns: boolean
+      }
+      confirm_archive_copy: { Args: { p_project: string; p_id: string; p_sha: string }; Returns: boolean }
+      archive_admin_retry: { Args: { p_project: string; p_id: string }; Returns: boolean }
+      archive_admin_stats: { Args: { p_project: string }; Returns: ArchiveStats[] }
+      archive_begin_maintenance: { Args: { p_project: string; p_id: string; p_operation: 'remove' | 'restore' }; Returns: ArchiveMaintenance[] }
+      archive_finish_maintenance: { Args: { p_project: string; p_id: string; p_operation: string; p_result: 'online' | 'archive_only' }; Returns: boolean }
+      archive_get_restore: { Args: { p_project: string; p_id: string; p_operation: string }; Returns: Omit<ArchiveMaintenance, 'operation'>[] }
       save_day_weather: {
         Args: { p_project: string; p_day: string; p_version: number; p_condition: string; p_temperature: number | null;
           p_precipitation: number | null; p_wind: number | null; p_source: WeatherSource; p_summary: string }

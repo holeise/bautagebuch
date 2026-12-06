@@ -20,6 +20,7 @@ const groups = [
   ] },
   { title: 'Projekt', pages: [
     { href: '/admin/export', label: 'Export und Backup' },
+    { href: '/admin/icloud', label: 'iCloud & Speicher' },
     { href: '/admin/assistent', label: 'KI-Assistent' },
     { href: '/admin/nutzer', label: 'Nutzerverwaltung' },
     { href: '/admin/einstellungen', label: 'Einstellungen' },
