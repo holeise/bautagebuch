@@ -5,7 +5,7 @@ type PathData = {
 const exts: Record<string, string> = {
   'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif',
   'video/mp4': 'mp4', 'video/quicktime': 'mov', 'audio/mp4': 'm4a', 'audio/webm': 'webm', 'audio/ogg': 'ogg',
-  'audio/mpeg': 'mp3', 'application/pdf': 'pdf',
+  'audio/mpeg': 'mp3', 'application/pdf': 'pdf', 'text/plain': 'txt',
 }
 
 function safePart(input: string, fallback: string) {

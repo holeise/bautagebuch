@@ -5,9 +5,9 @@ import type { WeatherReading, WeatherSource } from '../weather-fields'
 import type { Defect, DefectHistory, DefectPhoto } from '../defect-fields'
 import type { ProjectTask } from '../schedule-fields'
 import type { Meeting } from '../meeting-fields'
-import type { ProjectDocument } from '../document-fields'
+import type { ContactAttachment, ProjectDocument } from '../document-fields'
 import type { BudgetEntry, BudgetPosition, BudgetSummary, BudgetTotals, InvoiceStatus } from '../budget-fields'
-import type { Contact, ContactFields } from '../contact-fields'
+import type { Contact, ContactFields, ContactInformation, ContactInformationFields } from '../contact-fields'
 import type { Helper, HelperAttendance, HelperAttendanceRow, HelperWork, HelperWorkRow } from '../helper-fields'
 import type { Annotation } from '../photo-annotations'
 import type { GuestAsset, GuestMime, GuestPreview, GuestPreviewMime, GuestState } from '../guest-media-fields'
@@ -81,6 +81,8 @@ export type Database = {
       budget_positions: Table<BudgetPosition, Omit<BudgetPosition, 'id' | 'created_at' | 'project_id'>, Omit<BudgetPosition, 'id' | 'created_at'>>
       budget_entries: Table<BudgetEntry, Pick<BudgetEntry, 'reference' | 'entry_date' | 'due_date' | 'amount_cents'>, Omit<BudgetEntry, 'id' | 'created_at'>>
       contacts: Table<Contact, ContactFields, ContactFields & { project_id: string }>
+      contact_information: Table<ContactInformation, ContactInformationFields, ContactInformationFields & { project_id: string; contact_id: string }>
+      contact_document_links: Table<{ project_id: string; contact_id: string; document_id: string; created_at: string }>
       helpers: Table<Helper, Partial<Omit<Helper, 'id' | 'project_id' | 'created_at'>>, Pick<Helper, 'project_id' | 'name'> &
         Partial<Pick<Helper, 'contact' | 'notes' | 'skills' | 'portrait_id'>>>
       helper_work: Table<HelperWork>
@@ -108,6 +110,8 @@ export type Database = {
       >
     }
     Views: {
+      contact_directory: Table<Contact & { search_terms: string; company_sort: string; person_sort: string | null; trade_sort: string | null }>
+      contact_attachments: Table<ContactAttachment>
       budget_summary: Table<BudgetSummary>
       budget_invoice_status: Table<InvoiceStatus>
       helper_attendance_report: Table<HelperAttendanceRow>
@@ -117,6 +121,11 @@ export type Database = {
       published_media: Table<MediaCard & { project_id: string; day_date: string; position: number }>
     }
     Functions: {
+      attach_contact_document: { Args: {
+        p_project: string; p_contact: string; p_document: string | null; p_sha: string | null; p_size: number | null
+      }; Returns: string | null }
+      detach_contact_document: { Args: { p_project: string; p_contact: string; p_document: string }; Returns: boolean }
+      prepare_unlinked_document_removal: { Args: { p_project: string; p_document: string; p_cancel: boolean }; Returns: string }
       save_web_mode: { Args: { p_project: string; p_mode: WebMode; p_home: boolean; p_gallery: boolean; p_confirm: boolean }; Returns: boolean }
       share_web_content: { Args: { p_project: string; p_kind: 'day' | 'photo' | 'guest'; p_id: string; p_share: boolean; p_confirm: boolean }; Returns: boolean }
       web_access: { Args: { p_slug: string }; Returns: WebVisibility[] }

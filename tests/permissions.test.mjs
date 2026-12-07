@@ -1118,6 +1118,72 @@ test('Anwesenheiten zählen je veröffentlichtes Kalenderdatum und Besucher erha
   })
 })
 
+test('Kontakt-Upgrade erhält Stammdaten, schützt die Historie und verknüpft bestehende Originale projektbezogen', async () => {
+  const first = 'fb000000-0000-4000-8000-000000000001'
+  const second = 'fb000000-0000-4000-8000-000000000002'
+  const foreign = 'fb000000-0000-4000-8000-000000000003'
+  const document = 'fb000000-0000-4000-8000-000000000004'
+  const legacyDocument = 'fb000000-0000-4000-8000-000000000006'
+  const legacySha = 'b'.repeat(64)
+  const sha = 'a'.repeat(64)
+  await db.query("insert into public.contacts(id,project_id,company,phone,address,notes) values ($1,$2,'Altbestand','030 123','Altstraße 11','Vertraulich')", [first, project])
+  await db.query("insert into public.project_documents(id,project_id,contact_id,original_name,mime,bytes,state) values ($1,$2,$3,'Altbeleg.pdf','application/pdf',11,'ready')", [legacyDocument,project,first])
+  await db.query("update public.archive_assets set sha256=$1 where project_id=$2 and source_kind='document' and source_id=$3", [legacySha,project,legacyDocument])
+  const before = await values('select company,phone,address,notes,created_at from public.contacts where id=$1', [first])
+  await db.exec(await readFile(new URL('../supabase/upgrade_kontakte.sql', import.meta.url), 'utf8'))
+  assert.deepEqual(await values('select company,phone,address,notes,created_at from public.contacts where id=$1', [first]), before)
+  assert.deepEqual(await values('select updated_at from public.contacts where id=$1', [first]), [{ updated_at: before[0].created_at }])
+  await db.query("insert into public.contacts(id,project_id,company) values ($1,$3,'Weitere Firma'),($2,$4,'Fremd')", [second, foreign, project, otherProject])
+  assert.deepEqual(await values("select public, 'text/plain'=any(allowed_mime_types) as restore_text from storage.buckets where id='house-restore'"),
+    [{ public: false, restore_text: true }])
+  await db.exec('grant delete on storage.objects to authenticated')
+  const object = `${project}/${document}/document`
+  await db.query("insert into storage.objects(bucket_id,name) values ('house-documents',$1)", [object])
+  const attach = 'select public.attach_contact_document($1,$2,$3,$4,$5) as id'
+  const remove = 'select public.prepare_unlinked_document_removal($1,$2,$3) as status'
+  await asRole('authenticated', admin, async () => {
+    await db.query("update public.contacts set category='Planung',street='Ring 3',postal_code='01234',city='Bauort' where id=$1", [first])
+    await db.query("insert into public.contact_information(project_id,contact_id,entry_date,kind,title,body) values ($1,$2,'2026-03-01','phone','Rückfrage','Suchwort für Telefonat'),($1,$2,'2026-05-01','note','','Neuere Information')", [project, first])
+    assert.deepEqual(await values("select id from public.contact_directory where search_terms ilike '%suchwort%' and category='Planung' and postal_code='01234'"), [{ id: first }])
+    const insert = "insert into public.project_documents(id,project_id,contact_id,original_name,mime,bytes,contact_sha256) values ($1,$2,$3,'daten.txt','text/plain',10,$4)"
+    await db.query(insert, [document, project, first, sha])
+    await assert.rejects(values(insert, ['fb000000-0000-4000-8000-000000000005', project, second, sha]), { code: '23505' })
+    assert.deepEqual(await values(attach, [project, second, document, null, null]), [{ id: null }])
+    await db.query("update public.project_documents set state='ready' where id=$1", [document])
+    assert.deepEqual(await values("select eligible from public.archive_assets where project_id=$1 and source_kind='document' and source_id=$2", [project, document]), [{ eligible: true }])
+    for (const target of [first, second, second]) assert.deepEqual(await values(attach, [project, target, null, sha, 10]), [{ id: document }])
+    assert.deepEqual(await values(attach, [project, foreign, document, null, null]), [{ id: null }])
+    assert.deepEqual(await values(attach, [project, second, null, legacySha, 11]), [{ id: legacyDocument }])
+    assert.deepEqual(await values('select public.detach_contact_document($1,$2,$3) as ok', [project, second, legacyDocument]), [{ ok: true }])
+    assert.deepEqual(await values('select id,owned from public.contact_attachments where project_id=$1 and contact_id=$2', [project, second]), [{ id: document, owned: false }])
+    assert.deepEqual(await values(remove, [project, document, false]), [{ status: 'linked' }])
+    assert.deepEqual(await values('delete from storage.objects where name=$1 returning name', [object]), [])
+    await assert.rejects(values('delete from public.project_documents where id=$1', [document]), (error) => ['23503', '23001'].includes(error.code))
+    assert.deepEqual(await values('select public.detach_contact_document($1,$2,$3) as ok', [project, first, document]), [{ ok: true }])
+    assert.deepEqual(await values('select id from public.contact_attachments where project_id=$1 and contact_id=$2', [project, first]), [{ id: legacyDocument }])
+    assert.deepEqual(await values('select id from public.contact_attachments where project_id=$1 and contact_id=$2', [project, second]), [{ id: document }])
+    assert.deepEqual(await values('select public.detach_contact_document($1,$2,$3) as ok', [project, second, document]), [{ ok: true }])
+    assert.deepEqual(await values(remove, [project, document, false]), [{ status: 'ready' }])
+    assert.deepEqual(await values(attach, [project, second, document, null, null]), [{ id: null }])
+    assert.deepEqual(await values(remove, [project, document, true]), [{ status: 'ready' }])
+    assert.deepEqual(await values('delete from storage.objects where name=$1 returning name', [object]), [{ name: object }])
+    assert.deepEqual(await values(attach, [project, first, document, null, null]), [{ id: document }])
+  })
+  await asRole('authenticated', otherAdmin, async () => {
+    for (const table of ['contact_directory','contact_information','contact_attachments','contact_document_links']) {
+      assert.deepEqual(await values(`select * from public.${table} where project_id=$1`, [project]), [])
+    }
+    assert.deepEqual(await values(attach, [project, second, document, null, null]), [{ id: null }])
+    assert.deepEqual(await values(attach, [otherProject, foreign, document, null, null]), [{ id: null }])
+  })
+  await asRole('anon', null, async () => {
+    for (const table of ['contacts','contact_directory','contact_information','contact_attachments','contact_document_links','project_documents']) {
+      await denied(`select * from public.${table}`)
+    }
+    await denied(attach, [project, second, document, null, null])
+  })
+})
+
 test('Rollenänderungen sind idempotent und eine Einladung ersetzt keinen bestätigten letzten Admin', async () => {
   await asRole('authenticated', admin, async () => {
     const add = async (email) => (await values('select public.add_project_admin($1, $2) as result', [project, email]))[0].result

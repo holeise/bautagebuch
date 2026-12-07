@@ -14,12 +14,12 @@ type ProjectTable = Exclude<keyof Database['public']['Tables'],
 
 const portableTables: ProjectTable[] = [
   'project_public_settings', 'project_milestones', 'journal_publications', 'visitor_contributions',
-  'helpers', 'helper_work', 'helper_work_archive', 'helper_attendance', 'helper_visibility', 'contacts', 'budget_settings', 'budget_positions', 'budget_entries',
+  'helpers', 'helper_work', 'helper_work_archive', 'helper_attendance', 'helper_visibility', 'contacts', 'contact_information', 'contact_document_links', 'budget_settings', 'budget_positions', 'budget_entries',
   'meetings', 'meeting_contacts', 'project_tasks', 'task_dependencies', 'defects', 'defect_history', 'defect_photos', 'day_weather', 'project_weather_settings',
 ]
 const stableOrder: Partial<Record<ProjectTable, string>> = {
   project_public_settings: 'project_id', journal_publications: 'day_id', helper_visibility: 'project_id',
-  helper_attendance: 'day_id', budget_settings: 'project_id', meeting_contacts: 'contact_id', defect_photos: 'photo_id', day_weather: 'day_id', project_weather_settings: 'project_id', task_dependencies: 'predecessor_id',
+  contact_document_links: 'contact_id', helper_attendance: 'day_id', budget_settings: 'project_id', meeting_contacts: 'contact_id', defect_photos: 'photo_id', day_weather: 'day_id', project_weather_settings: 'project_id', task_dependencies: 'predecessor_id',
 }
 const sheetNames: Partial<Record<ProjectTable, string>> = {
   helpers: 'Helfer', helper_work: 'Arbeitszeiten', helper_work_archive: 'Historische Arbeitszeiten', helper_attendance: 'Bautag-Anwesenheiten', contacts: 'Kontakte', budget_positions: 'Budgetpositionen',
@@ -32,7 +32,7 @@ export type AssetFile = {
 const ext: Record<string, string> = {
   'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif',
   'video/mp4': 'mp4', 'video/quicktime': 'mov', 'application/pdf': 'pdf',
-  'audio/mp4': 'm4a', 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3',
+  'text/plain': 'txt', 'audio/mp4': 'm4a', 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3',
 }
 
 export async function readProjectArchive({ client, projectId }: Admin) {
@@ -51,9 +51,10 @@ export async function readProjectArchive({ client, projectId }: Admin) {
       rows: await collectRows(async (from, to) => {
         let query = client.from(table).select('*').eq('project_id', projectId).order(stableOrder[table] ?? 'id')
         if (table === 'task_dependencies') query = query.order('task_id')
+        if (table === 'contact_document_links') query = query.order('document_id')
         if (table === 'helper_attendance') query = query.order('helper_id')
         const result = await query.range(from, to)
-        if ((table === 'helper_attendance' || table === 'helper_work_archive') &&
+        if ((table === 'helper_attendance' || table === 'helper_work_archive' || table === 'contact_information' || table === 'contact_document_links') &&
             (result.error?.code === 'PGRST205' || result.error?.code === '42P01')) return { data: [], error: null }
         return result
       }),

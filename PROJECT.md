@@ -23,7 +23,7 @@ Helferprofile unabhängig von Login-Konten mit Name, optionalem Foto, Kontakt un
 ### Budget (nur Admin)
 Gesamtbudget und Gewerke/Kategorien, optional DIN 276; Angebote, Aufträge, Nachträge, Rechnungen, Zahlungen, Dokumentanhänge, Kontakte. Beträge in Cent oder exaktem Dezimaltyp, EUR. Geplant, beauftragt, bezahlt, offen, Restbudget und Prognose klar unterscheiden; keine Doppelzählung von Rechnung und Auftrag. Teilzahlungen und mehrere Rechnungen je Auftrag. Excel-Export.
 ### Kontakte (nur Admin)
-Karteikarten mit Firma, Ansprechpartner, Gewerk, Telefon, E-Mail, Anschrift, Website, Beschreibung, Anhängen; Suche und Verknüpfungen zu Budget, Besprechungen und Dokumenten.
+Private Karteikarten mit Firmen- und Kontaktdaten, freien Kategorien, getrenntem Bearbeitungsmodus, chronologischer Kontakthistorie, sicher zugeordneten Anhängen sowie Verknüpfungen zu Bautagen, Budget und Besprechungen. Suche, Filter und Sortierung sowie PDF-Karteikarten, kompakte PDF-Listen, Excel und vCard. vCards enthalten Stammdaten ohne interne Bemerkungen, Historie oder Anhänge.
 ### Besprechungsnotizen (nur Admin)
 Datum, Titel, Gewerk, Kontakt, Teilnehmer, Text, Aufgaben und Fristen, Fotos, Dateien, Audio. Apple-Pencil-Zeichenfläche mit editierbaren Strichen, Radierer, Undo, Farben, Strichstärken und optional Planhintergrund. Audioaufnahme mit Einwilligung und sichtbarem Aufnahmestatus, optional Transkription und KI-Protokoll. Safari/iPad real testen; Handballenerkennung und Aufnahmeunterstützung nicht voraussetzen. PDF-Export.
 ### Mängel und Bauzeitenplan (nur Admin)

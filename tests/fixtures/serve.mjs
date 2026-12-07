@@ -67,6 +67,7 @@ await db.query('insert into public.project_members (project_id, user_id) values 
 
 await db.exec(await readFile(new URL('../../supabase/upgrade_phase_4.sql', import.meta.url), 'utf8'))
 await db.exec(await readFile(new URL('../../supabase/upgrade_helfer.sql', import.meta.url), 'utf8'))
+await db.exec(await readFile(new URL('../../supabase/upgrade_kontakte.sql', import.meta.url), 'utf8'))
 
 function newSession() {
   const expiry = Math.floor(Date.now() / 1000) + 3600
@@ -120,7 +121,7 @@ async function handle(request, response) {
         name = excluded.name, description = '', phase = '', progress = null, is_published = false
     `, [projectId])
     await db.exec('delete from public.assistant_requests; delete from public.project_weather_settings; delete from public.defects; delete from public.project_tasks;')
-    await db.exec(`delete from public.project_documents; delete from public.meetings; delete from public.budget_entries; delete from public.budget_positions;
+    await db.exec(`delete from public.contact_document_links; delete from public.project_documents; delete from public.meetings; delete from public.budget_entries; delete from public.budget_positions;
       delete from public.budget_settings; delete from public.contacts; delete from public.helper_attendance; delete from public.helper_work_archive; delete from public.helper_work; delete from public.helpers; delete from public.helper_visibility;`)
     await db.exec('delete from public.visitor_contributions; delete from public.project_media; delete from public.visitor_invites; delete from public.journal_days;')
     await db.query('delete from public.guest_media')
@@ -268,6 +269,11 @@ async function handle(request, response) {
       objects.set(key, { bytes: await bytes(), mime: request.headers['content-type'] })
       return send(200, { Key: key })
     }
+    if (method === 'DELETE' && (service || authenticated) && !path.includes('/')) {
+      const { prefixes } = await body()
+      const deleted = prefixes.filter((name) => objects.delete(path + '/' + name))
+      return send(200, deleted.map((name) => ({ name })))
+    }
     if (method === 'GET' && path.startsWith('info/') && (service || authenticated)) {
       const key = path.slice('info/'.length)
       return objects.has(key) ? send(200, { name: key }) : send(404, { code: 'NoSuchKey', message: 'Missing' })
@@ -354,6 +360,12 @@ async function handle(request, response) {
       '/rest/v1/rpc/record_archive_checksum': [
         'select public.record_archive_checksum($1,$2,$3,$4) as result', ['p_project', 'p_kind', 'p_source', 'p_sha'], true,
       ],
+      '/rest/v1/rpc/attach_contact_document': ['select public.attach_contact_document($1,$2,$3,$4,$5) as result',
+        ['p_project','p_contact','p_document','p_sha','p_size'], true],
+      '/rest/v1/rpc/detach_contact_document': ['select public.detach_contact_document($1,$2,$3) as result',
+        ['p_project','p_contact','p_document'], true],
+      '/rest/v1/rpc/prepare_unlinked_document_removal': ['select public.prepare_unlinked_document_removal($1,$2,$3) as result',
+        ['p_project','p_document','p_cancel'], true],
       '/rest/v1/rpc/read_visitor_day_helpers': ['select * from public.read_visitor_day_helpers($1,$2)', ['p_secret','p_day'], false],
       '/rest/v1/rpc/save_journal_with_attendance': ['select public.save_journal_with_attendance($1,$2,$3,$4,$5) as result',
         ['p_project','p_day','p_version','p_draft','p_helpers'], true],
@@ -463,12 +475,36 @@ async function handle(request, response) {
   const project = equals('project_id')
   const id = equals('id')
   if (pathname === '/rest/v1/project_documents' && request.method !== 'GET') {
-    const input = await body()
-    const { rows } = await projectQuery(authenticated, (tx) => request.method === 'POST'
-      ? tx.query(`insert into public.project_documents(id,project_id,contact_id,position_id,entry_id,meeting_id,original_name,mime,bytes)
-          values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id`,
-        [input.id, input.project_id, input.contact_id, input.position_id, input.entry_id, input.meeting_id, input.original_name, input.mime, input.bytes])
-      : tx.query('update public.project_documents set state = $1 where project_id = $2 and id = $3 returning id', [input.state, project, id]))
+    const input = request.method === 'DELETE' ? {} : await body()
+    const { rows } = await projectQuery(authenticated, (tx) => {
+      if (request.method === 'POST') return tx.query(`insert into public.project_documents
+         (id,project_id,contact_id,position_id,entry_id,meeting_id,original_name,mime,bytes,contact_sha256)
+          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`,
+        [input.id, input.project_id, input.contact_id, input.position_id, input.entry_id, input.meeting_id, input.original_name, input.mime, input.bytes, input.contact_sha256 ?? null])
+      if (request.method === 'DELETE') return tx.query('delete from public.project_documents where project_id = $1 and id = $2 returning id', [project, id])
+      return tx.query('update public.project_documents set state = $1 where project_id = $2 and id = $3 returning id', [input.state, project, id])
+    })
+    return sendRows(rows)
+  }
+
+  if (['/rest/v1/contacts', '/rest/v1/contact_information'].includes(pathname) && request.method !== 'GET') {
+    const table = pathname.endsWith('/contacts') ? 'contacts' : 'contact_information'
+    const fields = table === 'contacts'
+      ? ['company', 'person', 'trade', 'category', 'phone', 'mobile', 'email', 'street', 'postal_code', 'city', 'address', 'website', 'notes']
+      : ['entry_date', 'kind', 'title', 'body']
+    const input = request.method === 'DELETE' ? {} : await body()
+    const { rows } = await projectQuery(authenticated, (tx) => {
+      if (request.method === 'POST') {
+        return tx.query(`insert into public.${table} (${['project_id', ...fields, ...(table === 'contacts' ? [] : ['contact_id'])].join(',')})
+          values (${Array.from({ length: fields.length + (table === 'contacts' ? 1 : 2) }, (_, index) => '$' + (index + 1)).join(',')}) returning id`,
+        [input.project_id, ...fields.map((field) => input[field]), ...(table === 'contacts' ? [] : [input.contact_id])])
+      }
+      const args = [project, id, ...(table === 'contacts' ? [] : [equals('contact_id')])]
+      const where = 'where project_id = $1 and id = $2' + (table === 'contacts' ? '' : ' and contact_id = $3')
+      if (request.method === 'DELETE') return tx.query(`delete from public.${table} ${where} returning id`, args)
+      return tx.query(`update public.${table} set ${fields.map((field, index) => field + ' = $' + (args.length + index + 1)).join(',')} ${where} returning id`,
+        [...args, ...fields.map((field) => input[field])])
+    })
     return sendRows(rows)
   }
 
@@ -537,6 +573,10 @@ async function handle(request, response) {
     '/rest/v1/helper_attendance_report': 'helper_attendance_report',
     '/rest/v1/helper_visibility': 'helper_visibility',
     '/rest/v1/contacts': 'contacts',
+    '/rest/v1/contact_information': 'contact_information',
+    '/rest/v1/contact_directory': 'contact_directory',
+    '/rest/v1/contact_attachments': 'contact_attachments',
+    '/rest/v1/contact_document_links': 'contact_document_links',
     '/rest/v1/budget_settings': 'budget_settings',
     '/rest/v1/budget_entries': 'budget_entries',
     '/rest/v1/budget_positions': 'budget_positions',
@@ -548,15 +588,28 @@ async function handle(request, response) {
     const table = projectReads[pathname]
     const clauses = ['project_id = $1']
     const args = [project]
-    for (const key of ['id', 'helper_id', 'day_id', 'position_id', 'contact_id', 'meeting_id']) {
-      const expected = equals(key)
-      if (!expected) continue
-      args.push(expected)
-      clauses.push(key + ' = $' + args.length)
+    for (const key of ['id', 'helper_id', 'day_id', 'position_id', 'contact_id', 'meeting_id',
+      'trade', 'category', 'company', 'person', 'state', 'removal_pending', 'search_terms', 'original_name']) {
+      for (const raw of searchParams.getAll(key)) {
+        const match = /^(eq|ilike|in)\.(.*)$/.exec(raw)
+        if (!match) continue
+        if (match[1] === 'in') {
+          args.push(match[2].slice(1, -1).split(','))
+          clauses.push(key + ' = any($' + args.length + ')')
+        } else {
+          args.push(match[2])
+          clauses.push(key + (match[1] === 'ilike' ? ' ilike $' : ' = $') + args.length)
+        }
+      }
     }
+    const contactTable = table.startsWith('contact') || table === 'project_documents'
+    const order = contactTable ? (searchParams.get('order') ?? '').split(',').map((entry) => {
+      const [column, direction] = entry.split('.')
+      return ['id', 'company', 'person', 'trade', 'company_sort', 'person_sort', 'trade_sort', 'created_at', 'updated_at', 'entry_date', 'contact_id', 'document_id'].includes(column)
+        && ['asc', 'desc'].includes(direction) ? column + ' ' + direction : ''
+    }).filter(Boolean).join(', ') : table === 'helper_attendance_report' ? 'day_date desc, day_id, helper_id' : ''
     const { rows } = await projectQuery(authenticated, (tx) => tx.query(
-      `select * from public.${table} where ${clauses.join(' and ')}
-        ${table === 'helper_attendance_report' ? 'order by day_date desc, day_id, helper_id' : ''}`, args,
+      `select * from public.${table} where ${clauses.join(' and ')} ${order ? 'order by ' + order : ''}`, args,
     ))
     return sendRows(rows)
   }

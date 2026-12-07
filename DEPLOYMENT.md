@@ -64,3 +64,9 @@ Für **Bautagebuch-2** mit Migrationen 001–025 gelten ausschließlich die [vie
 ## Bestehendes Preview auf Helfertage umstellen
 
 Führe in **Bautagebuch-2 → SQL Editor** einmal [upgrade_helfer.sql](supabase/upgrade_helfer.sql) aus. Die Datei enthält ausschließlich Migration 029 und setzt Stand 028 voraus. Bereits installierte Migrationen werden nicht wiederholt. Aktualisiere anschließend das bestehende Preview von `phase-3-icloud`. Adresse, Zugangsdaten, `APP_ORIGIN` und Supabase-Umgebungsvariablen werden weiter verwendet. Frühere Arbeitszeiten stehen unter **Helfer → Historische Arbeitszeiten exportieren** zur Verfügung.
+
+## Bestehendes Preview für die Kontaktverwaltung aktualisieren
+
+Führe in **Bautagebuch-2 → SQL Editor** einmal [upgrade_kontakte.sql](supabase/upgrade_kontakte.sql) aus. Das Skript enthält ausschließlich Migration 030 und setzt Stand 029 voraus. Verwende anschließend das aktualisierte Preview des bestehenden Branches `phase-3-icloud` mit dessen bisheriger Adresse und den vorhandenen Umgebungsvariablen.
+
+Prüfe mit einem Admin eine vorhandene Karteikarte, einen neuen Historieneintrag, einen mehrfach ausgewählten Anhang und die Exporte. Beim Drucken öffnet die App ein privates A4-PDF. Auf iPhone und iPad stehen Speichern und Drucken im Menü des PDF-Viewers zur Verfügung. Teste danach mit dem Besucherlink, dass die Kontakt- und Exportseiten zur Admin-Anmeldung führen.

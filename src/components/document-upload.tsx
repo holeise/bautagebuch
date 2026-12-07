@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { uploadDocument } from '@/lib/upload-document'
-import { audioTypes, documentLimit, documentTypes, type DocumentOwner } from '@/lib/document-fields'
+import { audioTypes, contactDocumentTypes, documentLimit, documentTypes, type DocumentOwner } from '@/lib/document-fields'
 import { MeetingAudio } from './meeting-audio'
 
 type SelectedFile = { file: File; id: string; error?: string }
@@ -21,26 +21,29 @@ export function DocumentUpload({ owner }: { owner: DocumentOwner }) {
     setMessage('')
     const failures: SelectedFile[] = []
     let saved = 0
+    let reused = 0
     for (const [index, item] of selected.entries()) {
       try {
         const result = await uploadDocument(owner, item.id, item.file,
           (value) => setProgress((index * 100 + value) / selected.length))
         if (result.error) failures.push({ ...item, error: result.error })
-        else saved++
+        else { saved++; if (result.reused) reused++ }
       } catch {
         failures.push({ ...item, error: 'Die Verbindung wurde unterbrochen.' })
       }
     }
     setSelected(failures)
-    setMessage(saved ? (saved === 1 ? 'Dokument gespeichert.' : `${saved} Dokumente gespeichert.`) : '')
+    setMessage(saved === 1 && reused ? 'Vorhandenes Dokument zugeordnet.' :
+      saved === 1 ? 'Dokument gespeichert.' : saved > 1 ? `${saved} Dokumente ${reused ? 'zugeordnet' : 'gespeichert'}.` : '')
     setBusy(false)
     if (saved) router.refresh()
   }
 
+  const types = owner.kind === 'contact' ? contactDocumentTypes : owner.kind === 'meeting' ? [...documentTypes, ...audioTypes] : documentTypes
   return <div className="section-stack">
     {owner.kind === 'meeting' && <MeetingAudio onRecorded={(file) => setSelected((items) => [...items.slice(0, 9), { file, id: crypto.randomUUID() }])} />}
-    <label className="field">{owner.kind === 'meeting' ? 'PDF, JPEG, PNG oder Audio bis 12 MiB' : 'PDF, JPEG oder PNG bis 12 MiB'}
-      <input type="file" multiple accept={(owner.kind === 'meeting' ? [...documentTypes, ...audioTypes] : documentTypes).join(',') + ',.pdf'} disabled={busy}
+    <label className="field">{owner.kind === 'contact' ? 'PDF, JPEG, PNG, WebP, HEIC/HEIF oder TXT bis 12 MiB' : owner.kind === 'meeting' ? 'PDF, JPEG, PNG oder Audio bis 12 MiB' : 'PDF, JPEG oder PNG bis 12 MiB'}
+      <input type="file" multiple accept={types.join(',') + (owner.kind === 'contact' ? ',.pdf,.heic,.heif,.txt' : ',.pdf')} disabled={busy}
         onChange={(event) => {
           const files = Array.from(event.target.files ?? [])
           setSelected(files.slice(0, 10).map((file) => ({

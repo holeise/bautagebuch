@@ -246,3 +246,19 @@ button, .button, .text-link { max-width: 100%; overflow-wrap: anywhere; }
 @media (max-width: 900px) {
   .site-header[data-keyboard=true] .bottom-nav { display: none; }
 }
+
+.contact-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .85rem; }
+.contact-card { position: relative; isolation: isolate; overflow-wrap: anywhere; border-top: 3px solid var(--color-terra); }
+.contact-card-link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.contact-card-link:focus-visible::after { outline: 3px solid var(--ink-accent); outline-offset: 3px; border-radius: 15px; }
+.contact-fields { display: grid; min-width: 0; gap: .65rem; }
+.contact-remarks { border-top: 1px solid var(--line); padding-top: .75rem; }
+@media (min-width: 720px) and (min-height: 520px) {
+  .contact-grid, .contact-detail-fields .contact-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1140px) {
+  .contact-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1400px) {
+  .contact-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

@@ -55,3 +55,9 @@
 - Anwesende Helfer direkt im Bautag auswählen. Die Verwaltung zählt je Helfer und Kalenderdatum einen Einsatz, sobald mindestens ein zugeordneter Bautag veröffentlicht ist.
 - Chronologische Helferprofile, sortierbare Helferliste und Tagesexporte. Historische Stunden sind separat als CSV, XLSX und PDF exportierbar.
 - Eingeladene sehen am Bautag die Namen. Migration 029 sichert alte Buchungen und entzieht dem früheren Besucher-Endpunkt für Stundensummen die Ausführungsberechtigung.
+
+## Kontaktverwaltung
+
+- Mobile Karteikarten, Suche, Filter, separate Lese- und Bearbeitungsansichten und eine chronologische Kontakthistorie.
+- Native Dateiauswahl und Wiederverwendung privater Originale. Neues SQL-Upgrade 030 für die vorhandene Supabase-Instanz.
+- Einzelne und mehrere Kontakte als PDF-Karteikarten, kompakte PDF-Liste, XLSX mit Filtern und vCard.

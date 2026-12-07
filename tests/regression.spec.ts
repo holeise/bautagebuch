@@ -1,3 +1,4 @@
+import { strFromU8, unzipSync } from 'fflate'
 import { execFileSync } from 'node:child_process'
 import ffmpeg from 'ffmpeg-static'
 import { randomBytes } from 'node:crypto'
@@ -401,7 +402,7 @@ test('Historische Arbeitszeiten, Firmen und Teilzahlungen bleiben privat und las
 
   await page.goto('/admin/kontakte/' + contact)
   await expect(page.getByRole('link', { name: 'Festnetz anrufen' })).toHaveAttribute('href', 'tel:+4930555000')
-  await page.getByRole('link', { name: 'Mauerwerk' }).click()
+  await page.getByRole('heading', { name: 'Budgetpositionen' }).locator('..').getByRole('link', { name: 'Mauerwerk' }).click()
   await expect(page).toHaveURL('/admin/budget/' + position)
   const payment = page.locator('details').filter({ has: page.getByText('Zahlung hinzufügen', { exact: true }) })
   await payment.getByText('Zahlung hinzufügen', { exact: true }).click()
@@ -924,4 +925,172 @@ test('Helfertage von der mobilen Mehrfachauswahl bis zum privaten Konto', async 
   const pdf = await page.request.get('/admin/helfer/export?format=pdf')
   expect((await pdf.body()).subarray(0, 5).toString()).toBe('%PDF-')
   await guest.close()
+})
+
+test('Kontaktkarten, Historie, sichere Anhänge und alle Exportformate auf dem Smartphone', async ({ page, browser, baseURL, request }) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await login(page)
+  const company = 'Alpha Testplanung'
+  const other = 'Zeta Testlogistik'
+
+  async function create(name: string, fields: Record<string, string>) {
+    await page.goto('/admin/kontakte')
+    await page.getByText('Neuen Kontakt anlegen', { exact: true }).click()
+    await page.getByLabel('Firma', { exact: true }).fill(name)
+    for (const [label, value] of Object.entries(fields)) await page.getByLabel(label, { exact: true }).fill(value)
+    await page.getByRole('button', { name: 'Kontakt anlegen', exact: true }).click()
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Karteikarte bearbeiten' })).toBeVisible()
+    return new URL(page.url()).pathname
+  }
+
+  const first = await create(company, {
+    Ansprechpartner: 'Zoe Test', Gewerk: 'Planung', Kategorie: 'Eigenes Register',
+    Telefonnummer: '030 0123', Mobilnummer: '0170 0456', 'E-Mail': 'projekt@example.invalid',
+    'Straße und Hausnummer': 'Musterstraße 18', Postleitzahl: '01234', Ort: 'Teststadt',
+    'Weitere Anschrift': 'Gebäude B', Website: 'https://planung.example.invalid', 'Allgemeine Bemerkungen': 'Interne Bemerkung',
+  })
+  const second = await create(other, { Ansprechpartner: 'Adam Test', Kategorie: 'Lieferanten', Gewerk: 'Baustoffe' })
+  await page.goto('/admin/kontakte')
+  await expect(page.locator('.contact-card h2')).toHaveText([company, other])
+  const card = page.locator('.contact-card').first()
+  for (const text of ['Zoe Test', 'Planung', 'Eigenes Register', 'Musterstraße 18', '01234', 'Teststadt', 'Gebäude B', 'Interne Bemerkung']) {
+    await expect(card.getByText(text, { exact: true })).toBeVisible()
+  }
+  await expect(card.getByRole('link', { name: '030 0123' })).toHaveAttribute('href', 'tel:0300123')
+  await expect(card.getByRole('link', { name: '0170 0456' })).toHaveAttribute('href', 'tel:01700456')
+  await expect(card.getByRole('link', { name: 'projekt@example.invalid' })).toHaveAttribute('href', 'mailto:projekt@example.invalid')
+  await card.getByRole('link', { name: '030 0123' }).scrollIntoViewIfNeeded()
+  expect(await card.getByRole('link', { name: '030 0123' }).evaluate((element) => {
+    const bounds = element.getBoundingClientRect()
+    return document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)?.closest('a') === element
+  })).toBe(true)
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 920 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await card.click({ position: { x: 8, y: 8 } })
+  await expect(page).toHaveURL(first)
+  await expect(page.getByRole('textbox', { name: 'Firma' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Adresse auf der Karte öffnen' })).toHaveAttribute('href', /Musterstra/)
+  await page.getByRole('link', { name: 'Karteikarte bearbeiten' }).click()
+  await page.getByRole('textbox', { name: 'Weitere Anschrift', exact: true }).fill('Gebäude C')
+  await page.getByRole('button', { name: 'Kontakt speichern' }).click()
+  await expect(page).toHaveURL(first)
+  await expect(page.getByText('Gebäude C', { exact: true })).toBeVisible()
+
+  async function note(date: string, title: string, body: string) {
+    await page.goto(first)
+    const panel = page.getByText('Information hinzufügen', { exact: true }).locator('..')
+    await panel.locator('summary').click()
+    await expect(panel.getByLabel('Datum', { exact: true })).not.toHaveValue('')
+    await panel.getByLabel('Datum', { exact: true }).fill(date)
+    await panel.getByRole('combobox', { name: 'Art der Information' }).selectOption('phone')
+    await panel.getByLabel('Titel (optional)').fill(title)
+    await panel.getByRole('textbox', { name: 'Freitext' }).fill(body)
+    await panel.getByRole('button', { name: 'Information speichern' }).click()
+    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
+  }
+
+  await note('2026-03-08', 'Späteres Telefonat', 'Notiz nur für Admins')
+  await note('2026-02-01', 'Früheres Telefonat', 'Ältere Interna')
+  await expect(page.locator('article h3')).toHaveText(['Späteres Telefonat', 'Früheres Telefonat'])
+  const old = page.locator('li.panel').filter({ has: page.getByRole('heading', { name: 'Früheres Telefonat' }) })
+  await old.getByText('Information bearbeiten', { exact: true }).click()
+  await old.getByRole('textbox', { name: 'Freitext' }).fill('Korrigierte Interna')
+  await old.getByRole('button', { name: 'Information speichern' }).click()
+  await expect(old.getByText('Korrigierte Interna', { exact: true })).toBeVisible()
+  await old.getByText('Information löschen', { exact: true }).click()
+  await old.getByLabel('Diesen Eintrag dauerhaft löschen.').check()
+  await old.getByRole('button', { name: 'Information endgültig löschen' }).click()
+  await expect(old).toHaveCount(0)
+
+  const syntheticPDF = new jsPDF()
+  syntheticPDF.text('Synthetischer Kontaktbeleg', 15, 20)
+  const payload = { name: 'Testangebot.pdf', mimeType: 'application/pdf', buffer: Buffer.from(syntheticPDF.output('arraybuffer')) }
+  const upload = async () => {
+    await page.getByText('Dateien hinzufügen', { exact: true }).click()
+    await page.getByLabel(/PDF, JPEG, PNG, WebP/).setInputFiles(payload)
+    await page.getByRole('button', { name: 'Dokument hochladen', exact: true }).click()
+  }
+  await upload()
+  await expect(page.getByText('Testangebot.pdf', { exact: true })).toBeVisible()
+  const file = (await page.getByRole('link', { name: 'Herunterladen', exact: true }).getAttribute('href'))!
+  const original = await page.request.get(file)
+  expect(original.ok()).toBe(true)
+  expect(await original.body()).toEqual(payload.buffer)
+  expect(original.headers()['content-disposition']).toContain('attachment')
+  const view = await page.request.get(file + '&ansicht=1')
+  expect(view.headers()['content-disposition']).toContain('inline')
+
+  await page.goto(second)
+  await upload()
+  await expect(page.getByText('Vorhandenes Dokument zugeordnet.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Herunterladen', exact: true })).toHaveAttribute('href', file)
+  await page.getByText('Von Karteikarte entfernen', { exact: true }).click()
+  await page.getByLabel(/Diese Zuordnung entfernen/).check()
+  await page.getByRole('button', { name: 'Anhang entfernen' }).click()
+  await expect(page.getByRole('link', { name: 'Herunterladen', exact: true })).toHaveCount(0)
+  expect((await page.request.get(file)).ok()).toBe(true)
+
+  const firstId = first.split('/').at(-1)
+  await page.goto('/admin/kontakte')
+  const search = page.getByRole('searchbox', { name: 'Kontakt suchen' })
+  await search.fill('Musterstraße Interna')
+  await page.getByRole('button', { name: 'Kontakte filtern', exact: true }).click()
+  await expect(page.locator('.contact-card')).toHaveCount(0)
+  await page.goto('/admin/kontakte?suche=Musterstraße+Admins&kategorie=Eigenes+Register&gewerk=Planung&firma=Alpha+Testplanung&person=Zoe+Test')
+  await expect(page.locator('.contact-card h2')).toHaveText([company])
+  await page.goto('/admin/kontakte?sort=person')
+  await expect(page.locator('.contact-card h2')).toHaveText([other, company])
+  await page.goto('/admin/kontakte?sort=aktuell')
+  await expect(page.locator('.contact-card h2')).toHaveText([other, company])
+  const endpoint = '/admin/kontakte/export'
+  const selected = `auswahl=markiert&markiert=${firstId}`
+  const book = await page.request.get(`${endpoint}?format=xlsx&${selected}&notizen=on&dateien=on`)
+  expect(book.ok()).toBe(true)
+  const sheets = unzipSync(await book.body())
+  expect(strFromU8(sheets['xl/worksheets/sheet1.xml'])).toContain('<autoFilter ref="A1:M2"')
+  expect(strFromU8(sheets['xl/workbook.xml'])).toContain('Notizen und Informationen')
+  expect(strFromU8(sheets['xl/workbook.xml'])).toContain('Anhänge')
+  const xml = Object.values(sheets).map((part) => strFromU8(part)).join(' ')
+  expect(xml).toContain('030 0123')
+  expect(xml).toContain('Testangebot.pdf')
+  expect(xml).not.toContain(other)
+  for (const format of ['karte', 'liste']) {
+    const pdf = await page.request.get(`${endpoint}?format=${format}&auswahl=gefiltert&kategorie=Eigenes+Register&notizen=on`)
+    const content = (await pdf.body()).toString('latin1')
+    expect(content.startsWith('%PDF-')).toBe(true)
+    expect(content).toContain('Kontaktverzeichnis')
+    expect(content).toContain(company)
+    expect(content).not.toContain(other)
+  }
+  const vcf = await page.request.get(`${endpoint}?format=vcf&auswahl=alle&notizen=on`)
+  const cards = await vcf.text()
+  expect(cards.match(/BEGIN:VCARD/g)).toHaveLength(2)
+  expect(cards).toContain('TEL;TYPE=WORK,VOICE:0300123')
+  expect(cards).not.toContain('Interne Bemerkung')
+  expect(cards).not.toContain('Notiz nur für Admins')
+  const print = await page.request.get(`${endpoint}?kontakt=${firstId}&format=karte&druck=1`)
+  expect(print.headers()['content-disposition']).toContain('inline')
+
+  const token = 'D'.repeat(43)
+  expect((await request.post('http://127.0.0.1:3102/fixture/visitor', { data: { token } })).ok()).toBe(true)
+  const visitor = await browser.newPage({ baseURL, ignoreHTTPSErrors: true })
+  await visitor.goto('/einladung#' + token)
+  await expect(visitor).toHaveURL('/')
+  for (const path of ['/admin/kontakte', first, first + '/bearbeiten']) {
+    const response = await visitor.request.get(path, { maxRedirects: 0 })
+    expect(await response.text()).not.toContain('projekt@example.invalid')
+    await visitor.goto(path)
+    await expect(visitor).toHaveURL('/login?status=required')
+  }
+  for (const path of [`${endpoint}?format=vcf`, file]) {
+    const denied = await visitor.request.get(path, { maxRedirects: 0 })
+    expect(denied.status()).toBe(307)
+    expect(denied.headers().location).toContain('/login')
+  }
+  await visitor.close()
 })
