@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { BookOpen, Camera, House, Images, LayoutGrid, Plus } from 'lucide-react'
+import { BookOpen, Camera, House, Images, LayoutGrid, Plus, UserRound } from 'lucide-react'
 
 export type NavigationRole = 'admin' | 'visitor' | 'day' | 'upload' | 'public' | 'none'
 
@@ -21,7 +21,9 @@ export function SiteHeader({ role, showGallery }: { role: NavigationRole; showGa
     viewport.addEventListener('resize', resize)
     return () => viewport.removeEventListener('resize', resize)
   }, [])
-  const items = role === 'admin' ? [
+  const isAdmin = role === 'admin'
+  const accountHref = isAdmin ? '/admin' : '/login'
+  const items = isAdmin ? [
     { href: '/', label: 'Start', icon: House },
     { href: '/admin/bautagebuch', label: 'Bautage', icon: BookOpen },
     { href: '/admin/bautagebuch/neu', label: 'Neuer Bautag', icon: Plus, accent: true },
@@ -52,6 +54,11 @@ export function SiteHeader({ role, showGallery }: { role: NavigationRole; showGa
             aria-current={isCurrent(href) ? 'page' : undefined}>{label}</Link>)}
         </div>
       </nav>}
+      <Link href={accountHref} prefetch={false} className={`button button-secondary header-account${isAdmin ? ' header-account-admin' : ''}`}
+        aria-label={isAdmin ? 'Verwaltung' : 'Als Admin anmelden'} aria-current={pathname === accountHref ? 'page' : undefined}>
+        {isAdmin ? <LayoutGrid size={18} aria-hidden /> : <UserRound size={18} aria-hidden />}
+        <span>{isAdmin ? 'Verwaltung' : 'Anmelden'}</span>
+      </Link>
     </div>
     {role !== 'none' && <nav className="bottom-nav" aria-label="Mobile Hauptnavigation">
       {items.map(({ href, label, icon: Icon, ...item }) => <Link key={href} href={href} prefetch={false}

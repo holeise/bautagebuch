@@ -39,7 +39,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           <span>Casa del Holei</span>
           <span>Unser Zuhause. Unsere Geschichte.</span>
           <Link className="text-link" href="/installieren">App installieren</Link>
-          {role === 'none' && <Link className="text-link" href="/login" prefetch={false}>Admin-Anmeldung</Link>}
+          <Link className="text-link" href={role === 'admin' ? '/admin' : '/login'} prefetch={false}>
+            {role === 'admin' ? 'Verwaltung' : 'Admin-Anmeldung'}
+          </Link>
         </footer>
       </body>
     </html>

@@ -4,7 +4,7 @@ import ffmpeg from 'ffmpeg-static'
 import { randomBytes } from 'node:crypto'
 import sharp from 'sharp'
 import { jsPDF } from 'jspdf'
-import { expect, test, type Page } from '@playwright/test'
+import { devices, expect, test, type Page } from '@playwright/test'
 
 async function login(page: Page) {
   await page.goto('/login')
@@ -686,6 +686,8 @@ test('Casa del Holei: gemeinsame Einladung, mobile Beiträge und Widerruf auf zw
     }
     expect(await device.evaluate(() => document.documentElement.scrollWidth)).toBe(await device.evaluate(() => innerWidth))
     await expect(device.getByRole('link', { name: 'Verwaltung' })).toHaveCount(0)
+    await expect(device.getByRole('banner').getByRole('link', { name: 'Als Admin anmelden' })).toBeVisible()
+    await expect(device.getByRole('contentinfo').getByRole('link', { name: 'Admin-Anmeldung' })).toBeVisible()
   }
   await first.getByRole('navigation', { name: 'Mobile Hauptnavigation' }).getByRole('link', { name: 'Beitrag hinzufügen' }).click()
   await expect(first.getByRole('combobox', { name: 'Bautag', exact: true })).not.toHaveValue('')
@@ -1094,3 +1096,44 @@ test('Kontaktkarten, Historie, sichere Anhänge und alle Exportformate auf dem S
   }
   await visitor.close()
 })
+
+for (const device of ['iPhone 13', 'Pixel 7', 'iPad (gen 7)']) {
+  test(`Admin-Anmeldung ohne Einladung auf ${device}`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ ...devices[device], baseURL, ignoreHTTPSErrors: true })
+    try {
+      const page = await context.newPage()
+      const header = page.locator('.header-inner')
+      const footer = page.getByRole('contentinfo')
+      const loginLink = header.getByRole('link', { name: 'Als Admin anmelden' })
+      const adminLink = header.getByRole('link', { name: 'Verwaltung', exact: true })
+      await page.goto('/admin')
+      await expect(page).toHaveURL('/login?status=required')
+      await page.goto('/')
+      await expect(loginLink).toBeVisible()
+      await expect(footer.getByRole('link', { name: 'Admin-Anmeldung' })).toHaveAttribute('href', '/login')
+      await loginLink.tap()
+      await expect(page).toHaveURL('/login')
+      await page.getByLabel('E-Mail-Adresse').fill('admin@example.invalid')
+      await page.getByLabel('Passwort', { exact: true }).fill('fixture-password')
+      await page.getByRole('button', { name: 'Anmelden', exact: true }).tap()
+      await expect(page.getByRole('heading', { name: 'Projektverwaltung' })).toBeVisible()
+      await expect(adminLink).toBeVisible()
+      await expect(footer.getByRole('link', { name: 'Verwaltung', exact: true })).toHaveAttribute('href', '/admin')
+      await expect(loginLink).toHaveCount(0)
+
+      await page.goto('/')
+      if (device === 'iPhone 13') await page.setViewportSize({ width: 320, height: 568 })
+      if (device === 'iPad (gen 7)') await page.setViewportSize({ width: 1080, height: 810 })
+      await expect(adminLink).toBeVisible()
+      const [headerBounds, linkBounds] = await Promise.all([header.boundingBox(), adminLink.boundingBox()])
+      expect(linkBounds!.x + linkBounds!.width).toBeLessThanOrEqual(headerBounds!.x + headerBounds!.width)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width)
+      await adminLink.tap()
+      await expect(page).toHaveURL('/admin')
+      await page.getByRole('button', { name: 'Abmelden', exact: true }).tap()
+      await expect(page.getByText('Du bist abgemeldet.')).toBeVisible()
+      await expect(loginLink).toBeVisible()
+      await expect(footer.getByRole('link', { name: 'Admin-Anmeldung' })).toBeVisible()
+    } finally { await context.close() }
+  })
+}
