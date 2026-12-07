@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { blockLabels, isJournalDate, isMediaBlock, journalFields, type JournalDraft } from '@/lib/journal-fields'
 import { requireProjectAdmin } from '@/lib/project'
 import type { FormState } from '@/lib/form-state'
+import type { HelperHours } from '@/lib/helper-fields'
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 
@@ -40,12 +41,26 @@ export async function createJournalDay(_: FormState, values: FormData): Promise<
   redirect(`/admin/bautagebuch/${data.id}`)
 }
 
-export async function saveJournalDraft(id: string, version: number, draft: JournalDraft, helperIds?: string[]) {
+export async function saveJournalDraft(id: string, version: number, draft: JournalDraft, attendance?: HelperHours | string[]) {
   const { client, projectId } = await requireProjectAdmin()
-  if (!uuid.test(id) || !Number.isInteger(version) || version < 1 || !validDraft(draft) ||
-      (helperIds !== undefined && (!Array.isArray(helperIds) || helperIds.length > 2000 ||
-        helperIds.some((helper) => typeof helper !== 'string' || !uuid.test(helper))))) {
-    return { error: 'Prüfe Datum, Titel, Textlängen, Blöcke und Helferauswahl.' }
+  if (!uuid.test(id) || !Number.isInteger(version) || version < 1 || !validDraft(draft)) {
+    return { error: 'Prüfe Datum, Titel, Textlängen und Blöcke.' }
+  }
+  const legacy = Array.isArray(attendance)
+  if (legacy && (attendance.length > 2000 || attendance.some((helper) => typeof helper !== 'string' || !uuid.test(helper)))) {
+    return { error: 'Prüfe die Helferauswahl.' }
+  }
+  if (attendance !== undefined && !legacy) {
+    if (!attendance || typeof attendance !== 'object' ||
+        ![null, Object.prototype].includes(Object.getPrototypeOf(attendance))) {
+      return { error: 'Prüfe die Helferauswahl.' }
+    }
+    const entries = Object.entries(attendance)
+    if (entries.length > 2000 || entries.some(([helper, hours]) =>
+      !uuid.test(helper) || helper !== helper.toLowerCase() ||
+      (hours !== null && (!Number.isInteger(hours) || hours < 0 || hours > 24)))) {
+      return { error: 'Gib für Helfer ganze Stunden von 0 bis 24 ein oder lass das Feld leer.' }
+    }
   }
   const { day_date, title, summary, phase, trade, weather, work_done, moments, open_issues, next_steps, blocks } = draft
   const fields = {
@@ -53,10 +68,11 @@ export async function saveJournalDraft(id: string, version: number, draft: Journ
     blocks: blocks.map(({ kind, text, mediaIds }) => isMediaBlock(kind) ? { kind, text, mediaIds: mediaIds!.map((id) => id.toLowerCase()) } : { kind, text }),
   }
   let saved: number | null
-  if (helperIds !== undefined) {
-    const { data, error } = await client.rpc('save_journal_with_attendance', {
-      p_project: projectId, p_day: id, p_version: version, p_draft: fields, p_helpers: helperIds,
-    })
+  if (attendance !== undefined) {
+    const args = { p_project: projectId, p_day: id, p_version: version, p_draft: fields }
+    const { data, error } = legacy
+      ? await client.rpc('save_journal_with_attendance', { ...args, p_helpers: attendance })
+      : await client.rpc('save_journal_with_helper_hours', { ...args, p_hours: attendance })
     if (error?.code === '22023' || error?.code === '23503') return { error: 'Die Helferauswahl hat sich geändert. Lade den Bautag neu.' }
     if (error) return { error: 'Bautag und Helferauswahl konnten nicht gespeichert werden. Versuche es erneut.' }
     saved = data

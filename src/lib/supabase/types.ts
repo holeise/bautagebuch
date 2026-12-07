@@ -8,7 +8,7 @@ import type { Meeting } from '../meeting-fields'
 import type { ContactAttachment, ProjectDocument } from '../document-fields'
 import type { BudgetEntry, BudgetPosition, BudgetSummary, BudgetTotals, InvoiceStatus } from '../budget-fields'
 import type { Contact, ContactFields, ContactInformation, ContactInformationFields } from '../contact-fields'
-import type { Helper, HelperAttendance, HelperAttendanceRow, HelperWork, HelperWorkRow } from '../helper-fields'
+import type { Helper, HelperAttendance, HelperAttendanceRow, HelperHours, HelperWork, HelperWorkRow } from '../helper-fields'
 import type { Annotation } from '../photo-annotations'
 import type { GuestAsset, GuestMime, GuestPreview, GuestPreviewMime, GuestState } from '../guest-media-fields'
 import type { Contribution } from '../contribution-fields'
@@ -209,6 +209,9 @@ export type Database = {
       admin_helper_totals: { Args: { p_project: string }; Returns: { helper_count: number; minutes: number }[] }
       save_journal_with_attendance: { Args: {
         p_project: string; p_day: string; p_version: number; p_draft: JournalDraft; p_helpers: string[]
+      }; Returns: number | null }
+      save_journal_with_helper_hours: { Args: {
+        p_project: string; p_day: string; p_version: number; p_draft: JournalDraft; p_hours: HelperHours
       }; Returns: number | null }
       read_visitor_day_helpers: { Args: { p_secret: string; p_day: string }; Returns: { name: string }[] }
       read_visitor_photo_annotations: { Args: { p_secret: string; p_ids: string[] }; Returns: { id: string; annotations: Annotation[] }[] }

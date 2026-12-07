@@ -1184,6 +1184,87 @@ test('Kontakt-Upgrade erhält Stammdaten, schützt die Historie und verknüpft b
   })
 })
 
+test('Migration 031 speichert optionale ganze Stunden privat und atomar zur Anwesenheit', async () => {
+  const first = 'fc000000-0000-4000-8000-000000000001'
+  const second = 'fc000000-0000-4000-8000-000000000002'
+  const anna = 'fa000000-0000-4000-8000-000000000003'
+  const bert = 'fa000000-0000-4000-8000-000000000004'
+  const foreign = 'fa000000-0000-4000-8000-000000000005'
+  const date = '2026-12-03'
+  const legacy = 'select public.save_journal_with_attendance($1,$2,$3,$4,$5) as version'
+  const save = 'select public.save_journal_with_helper_hours($1,$2,$3,$4,$5) as version'
+  const release = 'select public.change_journal_publication($1,$2,$3,$4) as ok'
+  const assignments = 'select helper_id, hours from public.helper_attendance where day_id=$1 order by helper_id'
+  const draft = (day_date = date) => ({ day_date, title: 'Stunden privat', summary: '', phase: '', trade: '', weather: '',
+    work_done: '', moments: '', open_issues: '', next_steps: '', blocks: [] })
+  for (const day of [first, second]) {
+    await db.query('insert into public.journal_days(id,project_id,day_date,title) values ($1,$2,$3,$4)', [day, project, date, 'Bestand'])
+  }
+  await asRole('authenticated', admin, async () => {
+    assert.deepEqual(await values(legacy, [project, first, 1, draft(), [anna, bert]]), [{ version: 2 }])
+    assert.deepEqual(await values(release, [project, first, 2, true]), [{ ok: true }])
+  })
+  const archives = 'select * from public.helper_work_archive order by id'
+  const historical = await values(archives)
+  const attendance = await values('select * from public.helper_attendance order by project_id,day_id,helper_id')
+  const sql = await readFile(new URL('../supabase/upgrade_helferstunden.sql', import.meta.url), 'utf8')
+  assert.equal(sql, await readFile(new URL('../supabase/migrations/20261206003100_helper_day_hours.sql', import.meta.url), 'utf8'))
+  await db.exec(sql)
+  assert.deepEqual(await values(archives), historical)
+  assert.deepEqual(await values('select * from public.helper_attendance order by project_id,day_id,helper_id'),
+    attendance.map((row) => ({ ...row, hours: null })))
+
+  async function stats(days, hours) {
+    assert.deepEqual(await values(`select count(distinct day_date)::integer as days, sum(hours)::integer as hours
+      from public.helper_attendance_report where day_id=any($1::uuid[]) and helper_id=$2`, [[first, second], anna]), [{ days, hours }])
+  }
+  await asRole('authenticated', admin, async () => {
+    await stats(1, null)
+    for (const hours of [-1, 25, 1.5, '8', '04:30', {}, true]) {
+      await assert.rejects(values(save, [project, first, 2, draft(), { [anna]: hours }]), { code: '22023' })
+    }
+    await assert.rejects(values(save, [project, first, 2, draft(), { [foreign]: 12 }]), { code: '22023' })
+    assert.deepEqual(await values(assignments, [first]), [{ helper_id: anna, hours: null }, { helper_id: bert, hours: null }])
+    assert.deepEqual(await values(save, [project, first, 2, draft(), { [anna]: 0, [bert]: null }]), [{ version: 3 }])
+    await stats(1, 0)
+    assert.deepEqual(await values(save, [project, first, 2, draft(), { [anna]: 24 }]), [{ version: null }])
+    assert.deepEqual(await values(assignments, [first]), [{ helper_id: anna, hours: 0 }, { helper_id: bert, hours: null }])
+    assert.deepEqual(await values(save, [project, first, 3, draft(), { [anna]: 24, [bert]: null }]), [{ version: 4 }])
+    assert.deepEqual(await values(save, [project, first, 4, draft(), { [anna]: 24, [bert]: null }]), [{ version: 5 }])
+    assert.deepEqual(await values(legacy, [project, first, 5, draft(), [anna, bert]]), [{ version: 6 }])
+    await stats(1, 24)
+    assert.deepEqual(await values(save, [project, second, 1, draft(), { [anna]: 3 }]), [{ version: 2 }])
+    await stats(1, 24)
+    assert.deepEqual(await values(release, [project, second, 2, true]), [{ ok: true }])
+    await stats(1, 27)
+    assert.deepEqual(await values(save, [project, second, 2, draft('2026-12-04'), { [anna]: 5 }]), [{ version: 3 }])
+    await stats(2, 29)
+    assert.deepEqual(await values(release, [project, second, 3, false]), [{ ok: true }])
+    await stats(1, 24)
+    assert.deepEqual(await values(release, [project, second, 3, true]), [{ ok: true }])
+    await denied('update public.helper_attendance set hours=7 where day_id=$1', [first])
+  })
+  await asRole('anon', null, async () => {
+    await denied(assignments, [first])
+    await denied('select hours from public.helper_attendance_report')
+    await denied(save, [project, first, 6, draft(), {}])
+    assert.deepEqual(await values('select * from public.read_visitor_day_helpers($1,$2)', ['H'.repeat(43), first]),
+      [{ name: 'Anna' }, { name: 'Bert' }])
+  })
+  for (const user of [otherAdmin, visitor]) await asRole('authenticated', user, async () => {
+    assert.deepEqual(await values(assignments, [first]), [])
+    assert.deepEqual(await values('select hours from public.helper_attendance_report where day_id=$1', [first]), [])
+    assert.deepEqual(await values(save, [project, first, 6, draft(), { [anna]: 3 }]), [{ version: null }])
+  })
+  await asRole('authenticated', admin, async () => {
+    assert.deepEqual(await values(save, [project, first, 6, draft(), { [bert]: 2 }]), [{ version: 7 }])
+    await stats(1, 5)
+    await db.query('delete from public.journal_days where id=$1', [second])
+    await stats(0, null)
+  })
+  assert.deepEqual(await values(archives), historical)
+})
+
 test('Rollenänderungen sind idempotent und eine Einladung ersetzt keinen bestätigten letzten Admin', async () => {
   await asRole('authenticated', admin, async () => {
     const add = async (email) => (await values('select public.add_project_admin($1, $2) as result', [project, email]))[0].result

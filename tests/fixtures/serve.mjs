@@ -68,6 +68,7 @@ await db.query('insert into public.project_members (project_id, user_id) values 
 await db.exec(await readFile(new URL('../../supabase/upgrade_phase_4.sql', import.meta.url), 'utf8'))
 await db.exec(await readFile(new URL('../../supabase/upgrade_helfer.sql', import.meta.url), 'utf8'))
 await db.exec(await readFile(new URL('../../supabase/upgrade_kontakte.sql', import.meta.url), 'utf8'))
+await db.exec(await readFile(new URL('../../supabase/upgrade_helferstunden.sql', import.meta.url), 'utf8'))
 
 function newSession() {
   const expiry = Math.floor(Date.now() / 1000) + 3600
@@ -369,6 +370,8 @@ async function handle(request, response) {
       '/rest/v1/rpc/read_visitor_day_helpers': ['select * from public.read_visitor_day_helpers($1,$2)', ['p_secret','p_day'], false],
       '/rest/v1/rpc/save_journal_with_attendance': ['select public.save_journal_with_attendance($1,$2,$3,$4,$5) as result',
         ['p_project','p_day','p_version','p_draft','p_helpers'], true],
+      '/rest/v1/rpc/save_journal_with_helper_hours': ['select public.save_journal_with_helper_hours($1,$2,$3,$4,$5) as result',
+        ['p_project','p_day','p_version','p_draft','p_hours'], true],
       '/rest/v1/rpc/read_shared_invite': ['select * from public.read_shared_invite($1)', ['p_project'], false],
       '/rest/v1/rpc/manage_shared_invite': ['select public.manage_shared_invite($1,$2,$3,$4::text::bytea) as result', ['p_project','p_operation','p_seed','p_hash'], true],
       '/rest/v1/rpc/visitor_is_shared': ['select public.visitor_is_shared($1) as result', ['p_secret'], true],

@@ -38,7 +38,7 @@ export default async function JournalDayPage({ params }: { params: Promise<{ id:
         : access.client.from('approved_guest_media').select('id, preview_mime').eq('project_id', access.projectId).eq('day_id', id).limit(100),
     access.kind === 'visitor' ? access.client.rpc('read_visitor_day_helpers', { p_secret: access.secret, p_day: id })
       : access.kind === 'public' ? { data: null } : readDayHelperChoices(access, id).then((choices) => ({
-        data: choices?.helpers.filter((helper) => choices.selected.includes(helper.id)) ?? [],
+        data: choices?.helpers.filter((helper) => Object.hasOwn(choices.selected, helper.id)) ?? [],
       })),
   ])
   const markedGuestMedia = access.kind === 'visitor' ? await addGuestAnnotations(access, guestMedia) : guestMedia

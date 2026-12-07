@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { editDayMedia, listDayMedia } from '@/app/actions/media'
-import type { AttendanceChoices } from '@/lib/helper-fields'
+import { validHourText, type AttendanceChoices } from '@/lib/helper-fields'
 import { DayHelperSelection } from './day-helper-selection'
 import { PhotoUploader } from './photo-uploader'
 import { changePublication, ensureMobileDraft, saveJournalDraft } from '@/app/actions/journal'
@@ -36,9 +36,11 @@ export function JournalEditor({ id: initialId, initial, initialVersion, publishe
     blocks: initial.blocks.map((block, index) => ({ ...block, key: String(index) })),
   }))
   const [attendanceLoaded] = useState(attendance !== null)
-  const [helperIds, setHelperIds] = useState(attendance?.selected ?? [])
+  const [helpers, setHelpers] = useState<Record<string, string>>(() => Object.fromEntries(
+    Object.entries(attendance?.selected ?? {}).map(([helper, hours]) => [helper, hours === null ? '' : String(hours)]),
+  ))
   const [saved, setSaved] = useState({
-    snapshot: { ...initial, blocks: initial.blocks.map(normalizeBlock) }, version: initialVersion, helperIds,
+    snapshot: { ...initial, blocks: initial.blocks.map(normalizeBlock) }, version: initialVersion, helpers,
   })
   const [publishedVersion, setPublishedVersion] = useState(startingPublication)
   const [pending, setPending] = useState(false)
@@ -46,7 +48,10 @@ export function JournalEditor({ id: initialId, initial, initialVersion, publishe
   const [confirm, setConfirm] = useState(false)
 
   const snapshot = { ...draft, blocks: draft.blocks.map(normalizeBlock) }
-  const dirty = JSON.stringify(snapshot) !== JSON.stringify(saved.snapshot) || helperIds.join() !== saved.helperIds.join()
+  const helperEntries = Object.entries(helpers)
+  const invalidHours = helperEntries.some(([, hours]) => !validHourText(hours))
+  const dirty = JSON.stringify(snapshot) !== JSON.stringify(saved.snapshot) ||
+    helperEntries.length !== Object.keys(saved.helpers).length || helperEntries.some(([id, hours]) => saved.helpers[id] !== hours)
   const report = draft.blocks.find(({ kind }) => kind === 'text')
   const inlineMedia = [...media, ...files.filter((item) => item.status === 'ready' && !media.some(({ id }) => id === item.id))
     .map((item): InlineMedia => ({
@@ -90,12 +95,16 @@ export function JournalEditor({ id: initialId, initial, initialVersion, publishe
   }, [dirty])
 
   async function persistDraft() {
+    if (invalidHours) return { error: 'Gib für Helfer ganze Stunden von 0 bis 24 ein oder lass das Feld leer.' }
     const prepared = await prepareDay()
     if (!prepared.id) return { error: prepared.error }
-    const result = await saveJournalDraft(id, draftVersion.current, snapshot, attendanceLoaded ? helperIds : undefined)
+    const assignments = attendance?.hoursAvailable
+      ? Object.fromEntries(helperEntries.map(([helper, hours]) => [helper, hours === '' ? null : Number(hours)]))
+      : Object.keys(helpers)
+    const result = await saveJournalDraft(id, draftVersion.current, snapshot, attendanceLoaded ? assignments : undefined)
     if (result.version === undefined) return { error: result.error }
     draftVersion.current = result.version
-    setSaved({ snapshot, version: result.version, helperIds })
+    setSaved({ snapshot, version: result.version, helpers })
     return { version: result.version }
   }
 
@@ -116,7 +125,7 @@ export function JournalEditor({ id: initialId, initial, initialVersion, publishe
   }
 
   useEffect(() => {
-    if (!initialVersion || !dirty || pending || uploading || changingMedia || message.error || !draft.title.trim() || !draft.day_date) return
+    if (!initialVersion || !dirty || invalidHours || pending || uploading || changingMedia || message.error || !draft.title.trim() || !draft.day_date) return
     const timer = window.setTimeout(() => { void saveDraft() }, 1200)
     return () => window.clearTimeout(timer)
   })
@@ -178,8 +187,8 @@ export function JournalEditor({ id: initialId, initial, initialVersion, publishe
           : [{ kind: 'text', text, key: crypto.randomUUID() }, ...current.blocks] }))
       }} />
     </label>
-    {attendanceLoaded && attendance ? <DayHelperSelection helpers={attendance.helpers} selected={helperIds}
-      onChange={setHelperIds} published={publishedVersion !== null} /> :
+    {attendanceLoaded && attendance ? <DayHelperSelection helpers={attendance.helpers} selected={helpers}
+      onChange={setHelpers} hoursAvailable={attendance.hoursAvailable} published={publishedVersion !== null} /> :
       <p className="notice" role="status">Die Helferauswahl ist gerade nicht verfügbar. Prüfe das SQL-Upgrade und lade den Bautag neu.</p>}
     <PhotoUploader prepareDay={async () => {
       if (locked.current) return { error: 'Warte, bis der Bautag gespeichert wurde.' }
@@ -276,7 +285,7 @@ export function JournalEditor({ id: initialId, initial, initialVersion, publishe
     {message.error && <p className="notice notice-error" role="alert">{message.error}</p>}
     <p role="status">{pending ? 'Wird gespeichert …' : dirty ? 'Es gibt ungespeicherte Änderungen.' : message.success ?? (saved.version ? 'Entwurf gespeichert.' : 'Noch kein Entwurf gespeichert.')}</p>
     <div className="flex flex-wrap gap-2">
-      <button type="button" className="button button-secondary" disabled={(!dirty && initialVersion > 0) || pending || uploading || changingMedia || !draft.title.trim() || !draft.day_date} onClick={() => saveDraft(true)}>Als Entwurf speichern</button>
+      <button type="button" className="button button-secondary" disabled={(!dirty && initialVersion > 0) || invalidHours || pending || uploading || changingMedia || !draft.title.trim() || !draft.day_date} onClick={() => saveDraft(true)}>Als Entwurf speichern</button>
       {saved.version > 0 && !dirty && !pending && <a className="button button-secondary" href={`/admin/bautagebuch/${id}/vorschau`}>Vorschau</a>}
       {publishedVersion !== null && <button type="button" className="button button-secondary" disabled={pending} onClick={() => publish(false)}>Freigabe zurücknehmen</button>}
       {publishedVersion !== null && <a className="button button-secondary" href={`/admin/teilen?bautag=${id}`}>Diesen Bautag teilen</a>}
@@ -286,7 +295,7 @@ export function JournalEditor({ id: initialId, initial, initialVersion, publishe
         <input type="checkbox" checked={confirm} onChange={(event) => setConfirm(event.target.checked)} />
         <span>Ich habe den Inhalt geprüft und gebe ihn für eingeladene Besucher frei.</span>
       </label>
-      <button type="button" className="button" disabled={pending || uploading || changingMedia || !confirm || !draft.title.trim() || !draft.day_date} onClick={() => publish(true)}>Fassung veröffentlichen</button>
+      <button type="button" className="button" disabled={pending || uploading || invalidHours || changingMedia || !confirm || !draft.title.trim() || !draft.day_date} onClick={() => publish(true)}>Fassung veröffentlichen</button>
     </div>}
   </section>
 }

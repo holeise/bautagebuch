@@ -33,11 +33,12 @@ export async function tableXlsx(tables: ExportTable[]) {
 
 export type PdfSection = { title: string; lines: string[]; images?: { label: string; jpeg: Uint8Array; width: number; height: number }[] }
 
-export function textPdf(title: string, sections: PdfSection[], sketch?: Uint8Array) {
+export function textPdf(title: string, sections: PdfSection[], sketch?: Uint8Array, headingColor?: string) {
   const doc = new jsPDF()
   let y = 24
   function paragraph(text: string, size: number) {
     doc.setFontSize(size)
+    if (headingColor) doc.setTextColor(size >= 14 ? headingColor : '#493e35')
     for (const line of doc.splitTextToSize(text, 174) as string[]) {
       if (y > 275) { doc.addPage(); y = 22 }
       doc.text(line, 18, y)

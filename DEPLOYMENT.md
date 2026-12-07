@@ -70,3 +70,9 @@ Führe in **Bautagebuch-2 → SQL Editor** einmal [upgrade_helfer.sql](supabase/
 Führe in **Bautagebuch-2 → SQL Editor** einmal [upgrade_kontakte.sql](supabase/upgrade_kontakte.sql) aus. Das Skript enthält ausschließlich Migration 030 und setzt Stand 029 voraus. Verwende anschließend das aktualisierte Preview des bestehenden Branches `phase-3-icloud` mit dessen bisheriger Adresse und den vorhandenen Umgebungsvariablen.
 
 Prüfe mit einem Admin eine vorhandene Karteikarte, einen neuen Historieneintrag, einen mehrfach ausgewählten Anhang und die Exporte. Beim Drucken öffnet die App ein privates A4-PDF. Auf iPhone und iPad stehen Speichern und Drucken im Menü des PDF-Viewers zur Verfügung. Teste danach mit dem Besucherlink, dass die Kontakt- und Exportseiten zur Admin-Anmeldung führen.
+
+## Bestehendes Preview um Helferstunden erweitern
+
+1. Öffne in **Bautagebuch-2 → SQL Editor** die Datei [upgrade_helferstunden.sql](supabase/upgrade_helferstunden.sql) und führe sie einmal aus. Das Skript enthält ausschließlich Migration 031 und benötigt die Helfertage aus Migration 029.
+2. Öffne das automatisch aktualisierte Preview des bestehenden Branches `phase-3-icloud`. Falls es vor dem SQL-Upgrade bereits bereitgestellt wurde, lade die Seite nach dem Upgrade neu.
+3. Öffne als Admin einen Bautag und erfasse für einen Helfer ganze Stunden. Lass bei einem zweiten Helfer die Stunden leer. Prüfe nach dem Speichern die Helferkartei und den Export. Öffne anschließend denselben veröffentlichten Bautag über den gemeinsamen Besucherlink und prüfe die Namensanzeige.

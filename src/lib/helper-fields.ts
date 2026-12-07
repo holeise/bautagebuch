@@ -16,6 +16,25 @@ export function formatMinutes(minutes: number) {
 }
 
 export type HelperChoice = Pick<Helper, 'id' | 'name' | 'is_active'>
-export type HelperAttendance = { project_id: string; day_id: string; helper_id: string }
+export type HelperAttendance = { project_id: string; day_id: string; helper_id: string; hours: number | null }
 export type HelperAttendanceRow = HelperAttendance & { day_date: string; day_title: string }
-export type AttendanceChoices = { helpers: HelperChoice[]; selected: string[] }
+export type HelperHours = Record<string, number | null>
+export type AttendanceChoices = { helpers: HelperChoice[]; selected: HelperHours; hoursAvailable: boolean }
+
+export function validHourText(value: string) {
+  return value === '' || /^(?:[0-9]|1[0-9]|2[0-4])$/.test(value)
+}
+
+export function formatHours(hours: number | null) {
+  return hours === null ? 'Nicht erfasst' : `${hours} Std.`
+}
+
+export function sumHours(values: Iterable<number | null>) {
+  let hours: number | null = null
+  let missing = 0
+  for (const value of values) {
+    if (value === null) missing++
+    else hours = (hours ?? 0) + value
+  }
+  return { hours, missing }
+}

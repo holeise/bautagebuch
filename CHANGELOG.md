@@ -61,3 +61,8 @@
 - Mobile Karteikarten, Suche, Filter, separate Lese- und Bearbeitungsansichten und eine chronologische Kontakthistorie.
 - Native Dateiauswahl und Wiederverwendung privater Originale. Neues SQL-Upgrade 030 für die vorhandene Supabase-Instanz.
 - Einzelne und mehrere Kontakte als PDF-Karteikarten, kompakte PDF-Liste, XLSX mit Filtern und vCard.
+
+## Helferstunden am Bautag
+
+- Optionale ganze Stunden je Anwesenheit, direkt im Bautag. Die Helferkartei und private Exporte zeigen Einsätze, Stunden und Tagessummen. Tagessummen über 24 Stunden werden kenntlich gemacht.
+- Migration 031 ergänzt die Stunden an der vorhandenen Helferzuordnung. Historische Minuten bleiben separat exportierbar. Besucher sehen weiterhin ausschließlich die Namen im freigegebenen Bautag.

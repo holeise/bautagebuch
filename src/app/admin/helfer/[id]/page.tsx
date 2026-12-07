@@ -8,6 +8,7 @@ import { AttendanceDays, HelperExportLinks } from '@/components/attendance-days'
 import { MarkedPhoto } from '@/components/marked-photo'
 import { isUuid } from '@/lib/journal'
 import { groupAttendance, readPublishedAttendance } from '@/lib/helper-attendance'
+import { formatHours } from '@/lib/helper-fields'
 import { requireProjectAdmin } from '@/lib/project'
 
 export default async function HelperProfile({ params }: { params: Promise<{ id: string }> }) {
@@ -24,15 +25,29 @@ export default async function HelperProfile({ params }: { params: Promise<{ id: 
   if (profile.error) return <p className="notice notice-error" role="alert">Das Profil konnte nicht geladen werden.</p>
   if (!profile.data) notFound()
   const helper = profile.data
-  const dates = groupAttendance(rows ?? []).get(id)
+  const account = groupAttendance(rows ?? []).get(id)
+  const days = account?.dates.size ?? 0
+  const fields = [['Kontaktdaten', helper.contact], ['Tätigkeiten', helper.skills], ['Notizen', helper.notes]]
+    .filter(([, value]) => value.trim())
   return <div className="page-stack">
     <Link className="text-link" href="/admin/helfer">Alle Helfer</Link>
     <h1>{helper.name}</h1>
     {helper.portrait_id && <div className="max-w-40"><MarkedPhoto id={helper.portrait_id} alt={helper.name} /></div>}
+    {(!helper.is_active || fields.length > 0) && <section className="form-panel section-stack">
+      <h2>Stammdaten</h2>
+      {!helper.is_active && <p>Inaktiv</p>}
+      <dl className="grid gap-3 sm:grid-cols-2">{fields.map(([label, value]) => <div key={label} className="min-w-0">
+        <dt className="font-semibold">{label}</dt>
+        <dd className="wrap-anywhere whitespace-pre-wrap">{value}</dd>
+      </div>)}</dl>
+    </section>}
     <section className="form-panel section-stack">
       <h2>Einsatztage</h2>
-      {rows === null ? <p className="notice notice-error" role="alert">Die Einsatztage konnten nicht geladen werden.</p> :
-        <AttendanceDays dates={dates} />}
+      {rows === null ? <p className="notice notice-error" role="alert">Die Einsatztage konnten nicht geladen werden.</p> : <>
+        <p><strong>{days} {days === 1 ? 'Helfertag' : 'Helfertage'}</strong> · Gesamtstunden <strong>{formatHours(account?.hours ?? null)}</strong>
+          {account?.hours != null && account.missing > 0 && ` · ${account.missing} noch nicht erfasst`}</p>
+        <AttendanceDays dates={account?.dates} />
+      </>}
     </section>
     <details className="form-panel">
       <summary>Profil bearbeiten</summary>
