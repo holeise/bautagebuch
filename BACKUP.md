@@ -25,3 +25,23 @@ Das App-Archiv enthält die registrierten, geprüften Dateien sowie strukturiert
 5. Protokolliere Commit, Migrationsstand, Zeitpunkt, Dateianzahl, Stichproben und Ergebnis je Ort. Wiederhole die Prüfung bei einer Änderung des Backupverfahrens.
 
 Das lokale Testsystem überprüft Integrität und Dateizuordnung des generierten ZIP-Exports. Eine vollständige Supabase-Wiederherstellung einschließlich Auth und Storage ist separat auszuführen.
+
+## Phase 3 · Vollständiges Projektarchiv mit iCloud-Originalen
+
+1. Lade unter **Admin → Export und Backup** zunächst **Metadaten und Zuordnungsmanifest** herunter. Dieses ZIP ist Teil 0. Es enthält HTML, XLSX und JSON, während die Medien in separaten Teilen oder in iCloud liegen.
+2. Lade für die im Manifest aufgeführten Nummern die Medien herunter. Bei Teilen mit Archivoriginalen nutze **Nur online verfügbare Dateien dieses Teils herunterladen**. Die Online-Dateien sind im jeweiligen Manifest mit SHA-256 und `included: true` verzeichnet. Verwende Exporte desselben Projektstands.
+3. Lade im Finder die benötigten iCloud-Originale vollständig. Verwende im folgenden Terminalbefehl als iCloud-Pfad den Ordner, der den Unterordner **Unser Hausbau** enthält. Wähle als Ausgabe einen Ordner auf der lokalen Mac-Festplatte mit hinreichend freiem Platz.
+
+   ```sh
+   python3 macos/assemble-archive.py \
+     --metadaten "$PWD/hausbau-archiv-teil-0.zip" \
+     --teile "$PWD"/hausbau-archiv-teil-*-online.zip \
+     --icloud-ordner "/Pfad/zum/ausgewählten/iCloud-Ordner" \
+     --ausgabe "$PWD/hausbau-geprueft.zip"
+   ```
+
+4. Bei einem Fehler veröffentlicht das Werkzeug keine ZIP-Zieldatei. Prüfe die gemeldete Datei, ergänze fehlende Teile oder lade das betroffene Original erneut aus iCloud. Das Werkzeug prüft alle Dateigrößen und Prüfsummen, verweigert widersprüchliche Teile und behält vorhandene Zieldateien unverändert.
+5. Entpacke die fertige Datei lokal, öffne `bautagebuch.html` sowie die XLSX-Datei und prüfe eine Stichprobe der in `manifest.json` aufgeführten Pfade. Auf einer externen Festplatte kannst du anschließend eine zusätzliche Kopie ablegen. Kopiere das fertig geprüfte ZIP optional in `Projektarchive` im iCloud-Ordner.
+6. Alternativ kannst du die benötigten Originale einzeln unter **Admin → iCloud & Speicher** online wiederherstellen und danach den vollständigen Web-Download anstoßen. Der Web-Export meldet fehlende Originale für Voll- und reguläre Teilarchive mit HTTP 409. Große ZIPs können bei der Vercel-Laufzeitgrenze abbrechen. Lade dann die Teile separat.
+
+Das portable Projektarchiv ergänzt Postgres-, Auth- und Storage-Backups. Sichere ein DB-Schema mit Daten, Auth-Bestand nach dem bestehenden Supabase-Verfahren und private Storage-Objekte getrennt. Teste eine Rückspielung mit künstlichen Benutzern in einer neuen Supabase-Umgebung. Vergleiche Projekt-UUIDs, Admin-Login, öffentliche Freigaben, Archivwarteschlange und Storage-Prüfsummen. Eine Anlage in iCloud Drive ist erst nach verifiziertem Download eines unabhängigen Geräts oder von iCloud.com bestätigt. Ein Wiederherstellungstest auf einer echten isolierten Supabase-Instanz steht noch aus.

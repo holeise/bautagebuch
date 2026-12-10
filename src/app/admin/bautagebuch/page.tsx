@@ -17,13 +17,14 @@ export default async function AdminJournal({ searchParams }: { searchParams: Pro
 
   return <div className="page-stack">
     <div className="page-heading"><h1>Bautage verwalten</h1></div>
-    <section className="form-panel section-stack">
-      <h2>Bautag anlegen</h2>
+    <Link href="/admin/bautagebuch/neu" className="button">Neuer Bautag</Link>
+    <details className="form-panel section-stack">
+      <summary>Entwurf mit Datum und Titel anlegen</summary>
       <ActionForm action={createJournalDay} submit="Entwurf anlegen">
         <label className="field">Datum<input name="day_date" type="date" min="1900-01-01" max="2200-12-31" required /></label>
         <label className="field">Titel<input name="title" maxLength={160} required /></label>
       </ActionForm>
-    </section>
+    </details>
     {error && <p className="notice notice-error" role="alert">Die Bautage konnten nicht geladen werden.</p>}
     {data?.length === 0 && <p>Auf dieser Seite sind keine Bautage vorhanden.</p>}
     <ol className="section-stack">

@@ -1,11 +1,12 @@
+import { makeDefectPdf } from '@/lib/defect-pdf'
 import { defectStates, priorities } from '@/lib/defect-fields'
-import { collectRows, download, tableXlsx, textPdf } from '@/lib/export-files'
-import { formatDate } from '@/lib/format'
+import { collectRows, download, tableXlsx } from '@/lib/export-files'
 import { isUuid } from '@/lib/journal'
 import { requireProjectAdmin } from '@/lib/project'
 
 export async function GET(request: Request) {
-  const { client, projectId } = await requireProjectAdmin()
+  const access = await requireProjectAdmin()
+  const { client, projectId } = access
   const params = new URL(request.url).searchParams
   const id = params.get('id')
   if (id && !isUuid(id)) return new Response(null, { status: 404 })
@@ -21,13 +22,9 @@ export async function GET(request: Request) {
     rows: rows.map((row) => [row.title, row.trade, defectStates[row.state], priorities[row.priority],
       row.reported_date, row.due_date ?? '', row.closed_date ?? '', row.description]),
   }]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'hausbau-maengel.xlsx')
-  return download(textPdf(id ? 'Unser Hausbau · Mangel' : 'Unser Hausbau · Mängelliste', rows.map((row) => ({
-    title: row.title,
-    lines: [
-      `${defectStates[row.state]} · ${priorities[row.priority]}${row.trade ? ' · ' + row.trade : ''}`,
-      `Erfasst am ${formatDate(row.reported_date)}${row.due_date ? ' · Frist ' + formatDate(row.due_date) : ''}
-        ${row.closed_date ? ' · Abschluss ' + formatDate(row.closed_date) : ''}`.trim(),
-      ...row.description.split('\n'),
-    ],
-  }))), 'application/pdf', id ? 'hausbau-mangel.pdf' : 'hausbau-maengelliste.pdf')
+  try {
+    return download(await makeDefectPdf(access, rows, id), 'application/pdf', id ? 'hausbau-mangel.pdf' : 'hausbau-maengelliste.pdf')
+  } catch {
+    return new Response('Die Mängel oder Bildvorschauen konnten nicht vollständig geladen werden.', { status: 503 })
+  }
 }

@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useRouter } from 'next/navigation'
+import { MeetingPlanImport } from './meeting-plan-import'
 import { saveMeetingNotes } from '@/app/actions/meetings'
 import { inkColors, type Point } from '@/lib/photo-annotations'
 import { maxStrokePoints, maxStrokes, parseSketch, strokeWidths, type SketchStroke } from '@/lib/meeting-fields'
@@ -16,6 +18,9 @@ function coordinates(event: PointerEvent<SVGSVGElement>): Point {
 export function MeetingSketch({ id, initial, version, backgrounds }: {
   id: string; initial: Notes; version: number; backgrounds: { id: string; original_name: string }[]
 }) {
+  const router = useRouter()
+  const [newPlans, setNewPlans] = useState<typeof backgrounds>([])
+  const [penOnly, setPenOnly] = useState(false)
   const [notes, setNotes] = useState(initial.notes)
   const [background, setBackground] = useState(initial.background)
   const [history, setHistory] = useState({ past: [] as SketchStroke[][], current: parseSketch(initial.sketch) ?? [], future: [] as SketchStroke[][] })
@@ -64,9 +69,16 @@ export function MeetingSketch({ id, initial, version, backgrounds }: {
     <label className="field">Hintergrund der Zeichenfläche
       <select value={background} onChange={(event) => setBackground(event.target.value)}>
         <option value="">Ohne Hintergrund</option>
-        {backgrounds.map((image) => <option key={image.id} value={image.id}>{image.original_name}</option>)}
+        {[...backgrounds, ...newPlans.filter((plan) => !backgrounds.some((item) => item.id === plan.id))].map((image) => <option key={image.id} value={image.id}>{image.original_name}</option>)}
       </select>
     </label>
+    <MeetingPlanImport id={id} onImport={(asset) => {
+      setNewPlans((plans) => [...plans, asset])
+      setBackground(asset.id)
+      router.refresh()
+    }} />
+    <label className="check-field"><input type="checkbox" checked={penOnly} onChange={(event) => setPenOnly(event.target.checked)} />
+      <span>Fingerkontakte auf der Zeichenfläche ignorieren</span></label>
     <div className="flex flex-wrap gap-3">
       <label className="field">Stiftfarbe<select value={ink} onChange={(event) => setInk(event.target.value as SketchStroke['ink'])}>
         {Object.keys(inkColors).map((name) => <option value={name} key={name}>{name}</option>)}
@@ -87,7 +99,7 @@ export function MeetingSketch({ id, initial, version, backgrounds }: {
       <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" className="absolute inset-0 h-full w-full touch-none cursor-crosshair"
         role="img" aria-label="Zeichenfläche für Besprechungsnotizen"
         onPointerDown={(event) => {
-          if (line.current || event.button !== 0 || erase || history.current.length >= maxStrokes) return
+          if ((penOnly && event.pointerType === 'touch') || line.current || event.button !== 0 || erase || history.current.length >= maxStrokes) return
           const stroke = { ink, width, points: [coordinates(event)] }
           line.current = { pointer: event.pointerId, stroke }
           event.currentTarget.setPointerCapture(event.pointerId)
@@ -111,7 +123,9 @@ export function MeetingSketch({ id, initial, version, backgrounds }: {
         {[...history.current, ...(draftStroke ? [draftStroke] : [])].map((stroke, index) =>
           <polyline key={index} points={stroke.points.map(({ x, y }) => `${x},${y}`).join(' ')}
             fill="none" stroke={inkColors[stroke.ink]} strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round"
-            onPointerDown={erase ? () => edit(history.current.filter((_, position) => position !== index)) : undefined} />)}
+            onPointerDown={erase ? (event) => {
+              if (!penOnly || event.pointerType !== 'touch') edit(history.current.filter((_, position) => position !== index))
+            } : undefined} />)}
       </svg>
     </div>
     <div className="flex flex-wrap gap-3">

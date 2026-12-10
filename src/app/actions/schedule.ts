@@ -70,3 +70,20 @@ export async function deleteTask(id: string, _: FormState, values: FormData): Pr
   revalidatePath('/')
   redirect('/admin/bauzeitenplan')
 }
+
+export async function changePredecessor(task: string, remove: string | null, _: FormState, values: FormData): Promise<FormState> {
+  const { client, projectId } = await requireProjectAdmin()
+  const predecessor = remove ?? values.get('next_predecessor')
+  if (!isUuid(task) || typeof predecessor !== 'string' || !isUuid(predecessor) || task === predecessor) {
+    return { error: 'Wähle eine andere Aufgabe als Vorgänger.' }
+  }
+  const query = client.from('task_dependencies')
+  const result = remove ? await query.delete().eq('project_id', projectId).eq('task_id', task).eq('predecessor_id', predecessor)
+    : await query.insert({ project_id: projectId, task_id: task, predecessor_id: predecessor })
+  if (result.error?.code === '23514') return { error: 'Die Abhängigkeit würde einen Zyklus bilden oder das Limit von 30 weiteren Vorgängern ist erreicht.' }
+  if (result.error?.code === '23505') return { error: 'Diese Aufgabe ist schon als weiterer Vorgänger erfasst.' }
+  if (result.error) return { error: 'Die Abhängigkeit konnte nicht geändert werden.' }
+  revalidatePath('/admin/bauzeitenplan')
+  revalidatePath(`/admin/bauzeitenplan/${task}`)
+  return { success: remove ? 'Abhängigkeit entfernt.' : 'Vorgänger hinzugefügt.' }
+}

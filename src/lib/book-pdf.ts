@@ -2,7 +2,7 @@ import 'server-only'
 import { jsPDF } from 'jspdf'
 import sharp from 'sharp'
 import { formatDate } from './format'
-import { previewsBucket } from './media-fields'
+import { isProjectVideo, previewsBucket } from './media-fields'
 import { guestPreviews, pathForGuestAsset } from './guest-media-fields'
 import type { getProjectAdmin } from './project'
 import type { ProjectArchive } from './project-export'
@@ -53,7 +53,7 @@ export async function makeBookPdf({ client, projectId }: Admin, data: ProjectArc
     for (const block of day.blocks) text(block.text, block.kind === 'heading' ? 15 : 10)
     if (day.work_done) { text('Ausgeführte Arbeiten', 15); text(day.work_done) }
     if (day.moments) { text('Besondere Erlebnisse', 15); text(day.moments) }
-    const photos = data.photos.filter((item) => item.day_id === day.id && item.preview_bytes)
+    const photos = data.photos.filter((item) => item.day_id === day.id && item.preview_bytes && !isProjectVideo(item.original_mime))
     if (photos.length) text('Fotos zum Bautag', 15)
     for (const item of photos) await photo(previewsBucket, `${projectId}/${item.id}/preview.webp`, item.caption)
     for (const item of data.guests) {

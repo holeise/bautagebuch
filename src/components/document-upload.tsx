@@ -2,55 +2,67 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { beginDocument, registerDocument } from '@/app/actions/documents'
-import { uploadDirect } from '@/lib/direct-upload'
-import { audioTypes, documentTypes, type DocumentOwner } from '@/lib/document-fields'
+import { uploadDocument } from '@/lib/upload-document'
+import { audioTypes, contactDocumentTypes, documentLimit, documentTypes, type DocumentOwner } from '@/lib/document-fields'
 import { MeetingAudio } from './meeting-audio'
-import type { FormState } from '@/lib/form-state'
+
+type SelectedFile = { file: File; id: string; error?: string }
 
 export function DocumentUpload({ owner }: { owner: DocumentOwner }) {
-  const [selected, setSelected] = useState<{ file: File; id: string } | null>(null)
-  const [state, setState] = useState<FormState>({})
+  const [selected, setSelected] = useState<SelectedFile[]>([])
+  const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState(0)
   const router = useRouter()
 
   async function upload() {
-    if (!selected) return
     setBusy(true)
     setProgress(0)
-    setState({})
-    try {
-      const file = selected.file
-      const mime = file.type.split(';')[0]
-      const start = await beginDocument(owner, selected.id, { name: file.name, size: file.size, mime })
-      if (start.error) { setState({ error: start.error }); return }
-      if (start.url && !await uploadDirect(start.url, file, mime, setProgress, start.apiKey)) {
-        setState({ error: 'Der Upload wurde unterbrochen. Versuche es erneut.' })
-        return
+    setMessage('')
+    const failures: SelectedFile[] = []
+    let saved = 0
+    let reused = 0
+    for (const [index, item] of selected.entries()) {
+      try {
+        const result = await uploadDocument(owner, item.id, item.file,
+          (value) => setProgress((index * 100 + value) / selected.length))
+        if (result.error) failures.push({ ...item, error: result.error })
+        else { saved++; if (result.reused) reused++ }
+      } catch {
+        failures.push({ ...item, error: 'Die Verbindung wurde unterbrochen.' })
       }
-      const result = start.saved ? { success: 'Dokument gespeichert.' } : await registerDocument(selected.id)
-      setState(result)
-      if (result.success) { setSelected(null); router.refresh() }
-    } catch { setState({ error: 'Die Verbindung wurde unterbrochen.' }) }
-    finally { setBusy(false) }
+    }
+    setSelected(failures)
+    setMessage(saved === 1 && reused ? 'Vorhandenes Dokument zugeordnet.' :
+      saved === 1 ? 'Dokument gespeichert.' : saved > 1 ? `${saved} Dokumente ${reused ? 'zugeordnet' : 'gespeichert'}.` : '')
+    setBusy(false)
+    if (saved) router.refresh()
   }
+
+  const types = owner.kind === 'contact' ? contactDocumentTypes : owner.kind === 'meeting' ? [...documentTypes, ...audioTypes] : documentTypes
   return <div className="section-stack">
-    {owner.kind === 'meeting' && <MeetingAudio onRecorded={(file) => setSelected({ file, id: crypto.randomUUID() })} />}
-    <label className="field">{owner.kind === 'meeting' ? 'PDF, JPEG, PNG oder Audio bis 12 MiB' : 'PDF, JPEG oder PNG bis 12 MiB'}
-      <input type="file" accept={(owner.kind === 'meeting' ? [...documentTypes, ...audioTypes] : documentTypes).join(',')} disabled={busy} onChange={(event) => {
-        const file = event.target.files?.[0]
-        if (file) setSelected({ file, id: crypto.randomUUID() })
-        event.target.value = ''
-        setState({})
-      }} />
+    {owner.kind === 'meeting' && <MeetingAudio onRecorded={(file) => setSelected((items) => [...items.slice(0, 9), { file, id: crypto.randomUUID() }])} />}
+    <label className="field">{owner.kind === 'contact' ? 'PDF, JPEG, PNG, WebP, HEIC/HEIF oder TXT bis 12 MiB' : owner.kind === 'meeting' ? 'PDF, JPEG, PNG oder Audio bis 12 MiB' : 'PDF, JPEG oder PNG bis 12 MiB'}
+      <input type="file" multiple accept={types.join(',') + (owner.kind === 'contact' ? ',.pdf,.heic,.heif,.txt' : ',.pdf')} disabled={busy}
+        onChange={(event) => {
+          const files = Array.from(event.target.files ?? [])
+          setSelected(files.slice(0, 10).map((file) => ({
+            file, id: crypto.randomUUID(), ...(file.size > documentLimit ? { error: 'Datei ist größer als 12 MiB.' } : {}),
+          })))
+          setMessage(files.length > 10 ? 'Bis zu zehn Dokumente pro Auswahl.' : '')
+          event.target.value = ''
+        }} />
     </label>
-    {selected && <p className="break-words">{selected.file.name}</p>}
+    {selected.length > 0 && <ul className="section-stack">{selected.map((item) => <li key={item.id} className="break-all">
+      {item.file.name}
+      {item.error && <p className="text-sm notice notice-error" role="alert">{item.error}</p>}
+      {!busy && <button className="button button-secondary" type="button" onClick={() =>
+        setSelected((current) => current.filter(({ id }) => id !== item.id))}>Aus Auswahl entfernen</button>}
+    </li>)}</ul>}
     {busy && <progress aria-label="Dokumentupload" value={progress} max={100} />}
-    <button type="button" className="button button-secondary" disabled={!selected || busy} onClick={upload}>
-      {busy ? 'Wird hochgeladen und geprüft …' : 'Dokument hochladen'}
+    <button type="button" className="button button-secondary" disabled={!selected.length || busy} onClick={upload}>
+      {busy ? 'Wird hochgeladen und geprüft …' : selected.length > 1 ? 'Dokumente hochladen' : 'Dokument hochladen'}
     </button>
-    {state.error && <p className="notice notice-error" role="alert">{state.error}</p>}
-    {state.success && <p role="status">{state.success}</p>}
+    {message && <p role="status">{message}</p>}
   </div>
 }

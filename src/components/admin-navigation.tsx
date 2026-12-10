@@ -3,40 +3,38 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
-const groups = [
-  { title: 'Bautagebuch', pages: [
-    { href: '/admin/bautagebuch', label: 'Bautagebuch' },
-    { href: '/admin/medien', label: 'Medien' },
-    { href: '/admin/medieneingang', label: 'Medieneingang' },
-    { href: '/admin/teilen', label: 'Teilen & Einladen' },
-  ] },
-  { title: 'Bauverwaltung', pages: [
-    { href: '/admin/bauzeitenplan', label: 'Bauzeitenplan' },
-    { href: '/admin/maengel', label: 'Mängel' },
-    { href: '/admin/besprechungen', label: 'Besprechungen' },
-    { href: '/admin/budget', label: 'Budget' },
-    { href: '/admin/kontakte', label: 'Kontakte' },
-    { href: '/admin/helfer', label: 'Helfer' },
-  ] },
-  { title: 'Projekt', pages: [
-    { href: '/admin/export', label: 'Export und Backup' },
-    { href: '/admin/assistent', label: 'KI-Assistent' },
-    { href: '/admin/nutzer', label: 'Nutzerverwaltung' },
-    { href: '/admin/einstellungen', label: 'Einstellungen' },
-  ] },
+const primary = [
+  { href: '/admin/bautagebuch/neu', label: 'Neuer Bautag' },
+  { href: '/admin/bautagebuch', label: 'Bautage verwalten' },
+  { href: '/admin/medien', label: 'Fotos und Videos' },
+  { href: '/admin/medieneingang', label: 'Besucherbeiträge' },
+  { href: '/admin/teilen', label: 'Teilen & Einladen' },
 ]
-
-export function AdminNavigation() {
+const more = [
+  { href: '/admin/helfer', label: 'Helfer' },
+  { href: '/admin/budget', label: 'Budget' },
+  { href: '/admin/kontakte', label: 'Kontakte' },
+  { href: '/admin/besprechungen', label: 'Besprechungen' },
+  { href: '/admin/bauzeitenplan', label: 'Bauzeitenplan' },
+  { href: '/admin/maengel', label: 'Mängel' },
+  { href: '/admin/assistent', label: 'KI-Assistent' },
+  { href: '/admin/export', label: 'Export und Backup' },
+  { href: '/admin/icloud', label: 'iCloud & Speicher' },
+  { href: '/admin/veroeffentlichung', label: 'Online-Veröffentlichung' },
+  { href: '/admin/nutzer', label: 'Nutzerverwaltung' },
+  { href: '/admin/einstellungen', label: 'Einstellungen' },
+]
+export function AdminNavigation({ mobile = false }: { mobile?: boolean }) {
   const pathname = usePathname()
-  return <nav className="section-stack" aria-label="Projektverwaltung">
-    <ul className="admin-nav"><li><Link href="/admin" aria-current={pathname === '/admin' ? 'page' : undefined}>Übersicht</Link></li></ul>
-    {groups.map(({ title, pages }) => <div key={title}>
-      <p className="mb-1 text-sm font-bold text-muted">{title}</p>
-      <ul className="admin-nav">
-        {pages.map(({ href, label }) => <li key={href}>
-          <Link href={href} aria-current={pathname === href || pathname.startsWith(href + '/') ? 'page' : undefined}>{label}</Link>
-        </li>)}
-      </ul>
-    </div>)}
+  const active = (href: string) => pathname === href || (pathname.startsWith(href + '/') && pathname !== '/admin/bautagebuch/neu')
+  function item({ href, label }: { href: string; label: string }) {
+    return <li key={href}><Link href={href} prefetch={false} aria-current={active(href) ? 'page' : undefined}>{label}</Link></li>
+  }
+  return <nav className={mobile ? 'mobile-admin-modules' : 'section-stack'} aria-label={mobile ? 'Weitere Verwaltung mobil' : 'Projektverwaltung'}>
+    {!mobile && <ul className="admin-nav">{primary.map(item)}</ul>}
+    <details className="planned-modules" open={more.some(({ href }) => active(href)) || undefined}>
+      <summary>Weitere Verwaltung</summary>
+      <ul className="admin-nav">{more.map(item)}</ul>
+    </details>
   </nav>
 }

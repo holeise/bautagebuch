@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
-import { cleanupGuestUploads, processContribution, removeContribution } from '@/app/actions/contribution'
+import { cleanupGuestUploads, processContribution, removeContribution, reviewContribution } from '@/app/actions/contribution'
 import { GuestMediaList } from '@/components/guest-media-list'
 import { ActionForm } from '@/components/action-form'
 import { TextArea, TextField, Checkbox } from '@/components/form-fields'
@@ -27,12 +27,17 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
 
   const contributionIds = rows.data?.slice(0, 20).map(({ id }) => id) ?? []
   const attachments = contributionIds.length ? await client.from('guest_media')
-    .select('id, contribution_id, original_name, preview_mime').eq('project_id', projectId)
+    .select('id, contribution_id, original_name, original_mime, preview_mime, annotations').eq('project_id', projectId)
     .in('contribution_id', contributionIds).order('created_at') : null
+
+  const assetIds = attachments?.data?.map(({ id }) => id) ?? []
+  const archive = assetIds.length ? await client.from('archive_assets').select('source_id, storage_state')
+    .eq('project_id', projectId).eq('source_kind', 'guest').in('source_id', assetIds) : { data: [], error: null }
+  const locations = new Map(archive.data?.map(({ source_id, storage_state }) => [source_id, storage_state]))
 
   return <div className="page-stack">
     <div className="page-heading">
-      <h1>Medieneingang</h1>
+      <h1>Besucherbeiträge</h1>
       {pending.count !== null && <p>{pending.count === 1 ? '1 ungeprüfter Beitrag' : `${pending.count} ungeprüfte Beiträge`}</p>}
     </div>
     <form method="get" className="form-panel section-stack">
@@ -44,13 +49,19 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
       </label>
       <button type="submit" className="button button-secondary">Filter anwenden</button>
     </form>
-    {(rows.error || journal.error || pending.error || attachments?.error) && <p className="notice notice-error" role="alert">Ein Teil des Medieneingangs konnte nicht geladen werden.</p>}
+    {(rows.error || journal.error || pending.error || attachments?.error || archive.error) && <p className="notice notice-error" role="alert">Ein Teil des Medieneingangs konnte nicht geladen werden.</p>}
     {rows.data?.length === 0 && <p>Für diesen Filter sind keine Beiträge vorhanden.</p>}
     {rows.data?.slice(0, 20).map((row) => <article key={row.id} className="form-panel section-stack">
       <h2>{formatDate(row.contribution_date)} · {row.author_name || 'Ohne Namensangabe'}</h2>
       <p className="text-sm text-muted">{contributionLabels[row.status]}</p>
       {row.message && <p className="whitespace-pre-wrap break-words">{row.message}</p>}
-      <GuestMediaList media={attachments?.data?.filter((item) => item.contribution_id === row.id) ?? []} admin />
+      <GuestMediaList media={attachments?.data?.filter((item) => item.contribution_id === row.id).map((item) => ({
+        ...item, archive: archive.error ? 'unknown' as const : locations.get(item.id),
+      })) ?? []} admin />
+      {row.status === 'pending' && <div className="flex flex-wrap gap-2">
+        {row.day_id && <ActionForm action={reviewContribution.bind(null, row.id, 'approved')} submit="Freigeben">{null}</ActionForm>}
+        <ActionForm action={reviewContribution.bind(null, row.id, 'rejected')} submit="Ablehnen" secondary>{null}</ActionForm>
+      </div>}
       <details className="section-stack">
         <summary className="cursor-pointer py-2 font-semibold">Beitrag bearbeiten und prüfen</summary>
         <ActionForm action={processContribution.bind(null, row.id)} submit="Änderungen speichern">
@@ -62,7 +73,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
             </select>
           </label>
           <label className="field">Datum<TextField name="date" type="date" defaultValue={row.contribution_date} required /></label>
-          <label className="field">Name (intern)<TextField name="name" defaultValue={row.author_name} maxLength={120} /></label>
+          <label className="field">Name<TextField name="name" defaultValue={row.author_name} maxLength={120} /></label>
           <label className="field">Beitrag<TextArea name="message" rows={5} defaultValue={row.message} maxLength={6000} /></label>
           <label className="field">Prüfstatus
             <select name="status" defaultValue={row.status}>

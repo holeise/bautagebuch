@@ -1,7 +1,8 @@
 'use server'
 
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
+import { sharedInviteLink } from '@/lib/shared-invite'
 import { appOrigin } from '@/lib/auth-origin'
 import { requireProjectAdmin } from '@/lib/project'
 import type { FormState } from '@/lib/form-state'
@@ -80,4 +81,20 @@ export async function changeInvitation(id: string, _: InvitationState, values: F
   return generated
     ? { link: generated.link, success: 'Zugang erneuert. Der alte Link und seine Sitzungen wurden gesperrt.' }
     : { success: 'Der Link und seine Sitzungen wurden gesperrt.' }
+}
+
+export async function changeSharedInvitation(_: InvitationState, values: FormData): Promise<InvitationState> {
+  const { client, projectId } = await requireProjectAdmin()
+  const operation = values.get('operation')
+  if (operation !== 'create' && operation !== 'renew' && operation !== 'revoke') return { error: 'Wähle eine Aktion.' }
+  if (operation !== 'create' && values.get('confirm') !== 'on') return { error: 'Bestätige die Änderung des Zugangs.' }
+  const seed = operation === 'revoke' ? null : randomUUID()
+  const generated = seed ? sharedInviteLink(projectId, seed) : null
+  if (seed && !generated) return { error: 'Der Besucherlink ist auf dem Server nicht vollständig konfiguriert.' }
+  const { data, error } = await client.rpc('manage_shared_invite', {
+    p_project: projectId, p_operation: operation, p_seed: seed, p_hash: generated?.hash ?? null,
+  })
+  if (error || !data) return { error: 'Der gemeinsame Zugang konnte nicht geändert werden. Lade die Seite bei Bedarf neu.' }
+  revalidatePath('/admin/teilen')
+  return { success: operation === 'revoke' ? 'Der Link und seine Sitzungen wurden gesperrt.' : 'Der gemeinsame Besucherlink ist aktiv.' }
 }

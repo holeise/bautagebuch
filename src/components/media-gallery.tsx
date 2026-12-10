@@ -7,9 +7,11 @@ export function MediaGallery({ media, priority = false }: { media: MediaCard[]; 
       const url = `/api/medien/${item.id}`
       return <li key={item.id} className="panel overflow-hidden">
         <figure>
-          <a href={url} className="block" aria-label={item.caption ? `Foto in voller Vorschaugröße öffnen: ${item.caption}` : 'Foto in voller Vorschaugröße öffnen'}>
+          {item.preview_mime === 'video/mp4'
+            ? <video src={url} controls playsInline preload="none" aria-label={item.caption || 'Video zum Bautag'} className="w-full max-h-[34rem] rounded-lg" />
+            : <a href={url} className="block" aria-label={item.caption ? `Foto in voller Vorschaugröße öffnen: ${item.caption}` : 'Foto in voller Vorschaugröße öffnen'}>
             <MarkedPhoto id={item.id} alt={item.caption || ''} marks={item.annotations} cropped eager={priority && index === 0} />
-          </a>
+          </a>}
           {item.caption && <figcaption className="p-3 break-words">{item.caption}</figcaption>}
         </figure>
       </li>

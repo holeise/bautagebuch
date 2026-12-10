@@ -1,13 +1,17 @@
 'use client'
 
 import { useActionState, useEffect, useRef, useState } from 'react'
-import type { InvitationState } from '@/app/actions/visitor'
+import { changeSharedInvitation, type InvitationState } from '@/app/actions/visitor'
 import { Checkbox, TextField } from './form-fields'
 
-function InviteLink({ link }: { link: string }) {
+function InviteLink({ link, shared = false }: { link: string; shared?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [message, setMessage] = useState('')
   const [qr, setQr] = useState('')
+  const [canShare, setCanShare] = useState(false)
+  useEffect(() => {
+    queueMicrotask(() => setCanShare(typeof navigator.share === 'function'))
+  }, [])
   useEffect(() => {
     let active = true
     void import('qrcode').then(async ({ default: QRCode }) => {
@@ -25,7 +29,7 @@ function InviteLink({ link }: { link: string }) {
   }, [qr])
 
   return <section className="section-stack">
-    <p>Der Link wird nach dem Erstellen einmal angezeigt. Kopiere oder speichere ihn jetzt.</p>
+    {!shared && <p>Der Link wird nach dem Erstellen einmal angezeigt. Kopiere oder speichere ihn jetzt.</p>}
     <label className="field">Einladungslink
       <input className="input" type="url" readOnly value={link} onFocus={(event) => event.target.select()} />
     </label>
@@ -36,9 +40,9 @@ function InviteLink({ link }: { link: string }) {
           setMessage('Link kopiert.')
         } catch { setMessage('Markiere den Link im Feld und kopiere ihn manuell.') }
       }}>Link kopieren</button>
-      {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+      {canShare && (
         <button className="button button-secondary" type="button" onClick={async () => {
-          try { await navigator.share({ title: 'Unser Hausbau', url: link }) }
+          try { await navigator.share({ title: 'Casa del Holei', url: link }) }
           catch (error) {
             if (!(error instanceof DOMException && error.name === 'AbortError')) setMessage('Das Teilen-Menü konnte nicht geöffnet werden.')
           }
@@ -46,14 +50,14 @@ function InviteLink({ link }: { link: string }) {
       )}
     </div>
     {qr && <>
-      <canvas ref={canvas} width={720} height={720} className="w-44 max-w-full" role="img" aria-label="QR-Code für den privaten Einladungslink" />
+      <canvas ref={canvas} width={720} height={720} className={shared ? "w-72 max-w-full rounded-lg" : "w-44 max-w-full"} role="img" aria-label="QR-Code für den privaten Einladungslink" />
       <div className="flex flex-wrap gap-2">
         <a className="button button-secondary" href={qr} download="hausbau-einladung.png">QR-Code als PNG</a>
         <button className="button button-secondary" type="button" onClick={async () => {
           try {
             const { jsPDF } = await import('jspdf')
             const pdf = new jsPDF()
-            pdf.text('Unser Hausbau', 20, 25)
+            pdf.text('Casa del Holei', 20, 25)
             pdf.setFontSize(11)
             pdf.text('Private Einladung mit der Kamera öffnen', 20, 35)
             pdf.addImage(qr, 'PNG', 20, 45, 80, 80)
@@ -61,6 +65,18 @@ function InviteLink({ link }: { link: string }) {
           } catch { setMessage('Die PDF-Datei konnte nicht erstellt werden.') }
         }}>QR-Code als PDF</button>
       </div>
+        {shared && <button className="button button-secondary" type="button" onClick={() => {
+          const tab = window.open('', '_blank')
+          if (!tab) { setMessage('Öffne die PDF-Datei zum Drucken.'); return }
+          tab.opener = null
+          tab.document.title = 'Casa del Holei · Besucher-QR-Code'
+          const image = tab.document.createElement('img')
+          image.alt = 'QR-Code für den Besucherzugang'
+          image.style.width = '80mm'
+          image.onload = () => { tab.focus(); tab.print() }
+          tab.document.body.append(image)
+          image.src = qr
+        }}>QR-Code drucken</button>}
     </>}
     {message && <p role="status">{message}</p>}
   </section>
@@ -104,5 +120,26 @@ export function InvitationForm({ action, change = false, revoked = false, day }:
     {state.error && <p className="notice notice-error" role="alert">{state.error}</p>}
     {state.success && <p className="notice" role="status">{state.success}</p>}
     {state.link && <InviteLink key={state.link} link={state.link} />}
+  </div>
+}
+
+export function SharedInvitation({ link, exists, active }: { link?: string; exists: boolean; active: boolean }) {
+  const [state, submit, pending] = useActionState(changeSharedInvitation, {})
+  return <div className="section-stack">
+    {link && <InviteLink key={link} link={link} shared />}
+    {exists && !active && <p>Der gemeinsame Zugang ist deaktiviert.</p>}
+    <form action={submit} className="section-stack">
+      {exists && <label className="check-field"><Checkbox name="confirm" required />
+        <span>Alten Link und bestehende Sitzungen sperren.</span>
+      </label>}
+      <div className="flex flex-wrap gap-2">
+        <button className="button" type="submit" name="operation" value={exists ? 'renew' : 'create'} disabled={pending}>
+          {exists ? 'Gemeinsamen Link erneuern' : 'Gemeinsamen Link erstellen'}
+        </button>
+        {active && <button className="button button-secondary" name="operation" value="revoke" disabled={pending}>Gemeinsamen Link deaktivieren</button>}
+      </div>
+    </form>
+    {state.error && <p className="notice notice-error" role="alert">{state.error}</p>}
+    {state.success && <p className="notice" role="status">{state.success}</p>}
   </div>
 }

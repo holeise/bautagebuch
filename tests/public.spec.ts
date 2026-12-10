@@ -1,41 +1,33 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 
-for (const width of [390, 768, 1024, 1440]) {
-  test(`Dashboard ist bei ${width} px bedienbar und hat keinen horizontalen Überlauf`, async ({ page }) => {
+for (const width of [320, 360, 375, 390, 430, 768, 1024, 1440]) {
+  test(`Neutrale Startseite ist bei ${width} px bedienbar und hat keinen horizontalen Überlauf`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Privates Bautagebuch', exact: true })).toBeVisible()
-    await expect(page.getByText(/Öffne deinen persönlichen Einladungslink/)).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Casa del Holei', exact: true })).toBeVisible()
+    await expect(page.getByText('Dieses Bautagebuch ist privat.', { exact: false })).toBeVisible()
+    await expect(page.getByRole('navigation')).toHaveCount(0)
+    await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Admin-Anmeldung' })).toHaveAttribute('href', '/login')
+    const entry = page.getByRole('banner').getByRole('link', { name: 'Als Admin anmelden' })
+    await expect(entry).toBeVisible()
+    await expect(entry).toHaveAttribute('href', '/login')
+    const hitArea = await entry.boundingBox()
+    expect(hitArea?.width).toBeGreaterThanOrEqual(44)
+    expect(hitArea?.height).toBeGreaterThanOrEqual(44)
+    expect(hitArea!.x).toBeGreaterThan(width / 2)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
 
     await page.keyboard.press('Tab')
     await expect(page.getByRole('link', { name: 'Zum Inhalt springen' })).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(page.locator('main')).toBeFocused()
-
-    if (width <= 720) {
-      const menu = page.getByRole('button', { name: 'Menü' })
-      await menu.focus()
-      await page.keyboard.press('Enter')
-      await expect(page.getByRole('button', { name: 'Schließen' })).toHaveAttribute('aria-expanded', 'true')
-      await expect(page.getByRole('navigation', { name: 'Hauptnavigation' })).toBeVisible()
-      await page.keyboard.press('Escape')
-      await expect(menu).toBeFocused()
-      await menu.click()
-      await page.getByRole('navigation').getByRole('link', { name: 'Galerie' }).click()
-      await expect(page.getByRole('heading', { name: 'Privates Bautagebuch' })).toBeVisible()
-      await expect(menu).toHaveAttribute('aria-expanded', 'false')
-    } else {
-      await expect(page.getByRole('navigation', { name: 'Hauptnavigation' })).toBeVisible()
-      await expect(page.getByRole('link', { name: 'Übersicht' })).toHaveAttribute('aria-current', 'page')
-    }
   })
 }
 
 test('öffentliche Routen zeigen zugängliche Leerzustände', async ({ page }) => {
   for (const [path, title] of [
-    ['/', 'Privates Bautagebuch'],
+    ['/', 'Casa del Holei'],
     ['/bautagebuch', 'Privates Bautagebuch'],
     ['/galerie', 'Privates Bautagebuch'],
     ['/login', 'Admin-Anmeldung'],
@@ -76,7 +68,7 @@ test('ein direkter Vorschauabruf ohne Sitzung gibt keine privaten Bytes aus', as
 test('die PWA hat ein Manifest und zeigt offline eine neutrale Seite ohne Daten-Cache', async ({ context, page, request }) => {
   const response = await request.get('/manifest.webmanifest')
   expect(response.ok()).toBe(true)
-  expect(await response.json()).toMatchObject({ name: 'Unser Hausbau', display: 'standalone', start_url: '/' })
+  expect(await response.json()).toMatchObject({ name: 'Casa del Holei', display: 'standalone', start_url: '/' })
   await page.goto('/')
   await page.evaluate(async () => { await navigator.serviceWorker.ready })
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true)

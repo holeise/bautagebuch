@@ -31,11 +31,14 @@ export async function tableXlsx(tables: ExportTable[]) {
   return new Uint8Array(buffer)
 }
 
-export function textPdf(title: string, sections: { title: string; lines: string[] }[], sketch?: Uint8Array) {
+export type PdfSection = { title: string; lines: string[]; images?: { label: string; jpeg: Uint8Array; width: number; height: number }[] }
+
+export function textPdf(title: string, sections: PdfSection[], sketch?: Uint8Array, headingColor?: string) {
   const doc = new jsPDF()
   let y = 24
   function paragraph(text: string, size: number) {
     doc.setFontSize(size)
+    if (headingColor) doc.setTextColor(size >= 14 ? headingColor : '#493e35')
     for (const line of doc.splitTextToSize(text, 174) as string[]) {
       if (y > 275) { doc.addPage(); y = 22 }
       doc.text(line, 18, y)
@@ -47,6 +50,15 @@ export function textPdf(title: string, sections: { title: string; lines: string[
     y += 6
     paragraph(section.title, 14)
     for (const line of section.lines) paragraph(line, 10)
+    for (const picture of section.images ?? []) {
+      const ratio = picture.width / picture.height
+      const width = Math.min(174, 108 * ratio)
+      const height = width / ratio
+      if (y + height > 260) { doc.addPage(); y = 24 }
+      paragraph(picture.label, 10)
+      doc.addImage(picture.jpeg, 'JPEG', 18, y, width, height)
+      y += height + 10
+    }
   }
   if (sketch) {
     doc.addPage()

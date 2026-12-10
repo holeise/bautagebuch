@@ -1,4 +1,4 @@
-# Arbeitsregeln für Unser Hausbau
+# Arbeitsregeln für Casa del Holei
 
 - Lies `PROJECT.md`, den aktuellen Phasenauftrag und relevante bestehende Dateien. Setze nur beauftragte Phasen um. Dokumentiere Entscheidungen, Migrationen und Rückrollmöglichkeiten.
 - Arbeite auf einem separaten Branch. Änderungen an `main`, Produktionsdatenbanken, Tarifen und Deployments erfordern eine ausdrückliche Freigabe.

@@ -26,6 +26,9 @@ export async function sendContribution(id: string, _: FormState, values: FormDat
       typeof day !== 'string' || (day ? !isUuid(day) : !isJournalDate(date))) {
     return { error: 'Prüfe das Datum oder den ausgewählten Bautag sowie den Text deines Beitrags.' }
   }
+  const shared = guest.scope === 'project' &&
+    (await guest.client.rpc('visitor_is_shared', { p_secret: guest.secret })).data === true
+  if (shared && (!name.trim() || !message.trim())) return { error: 'Gib deinen Namen und einen Kommentar ein.' }
   const args = {
     p_secret: guest.secret, p_id: id, p_day_id: day || null, p_date: day ? null : date, p_name: name, p_message: message,
   }
@@ -34,7 +37,7 @@ export async function sendContribution(id: string, _: FormState, values: FormDat
     : await guest.client.rpc('submit_visitor_contribution', args)
   if (data === 'limited') return { error: 'Über diesen Link wurden gerade viele Beiträge gesendet. Versuche es in einer Stunde erneut.' }
   if (error || data !== 'saved') return { error: 'Der Beitrag konnte nicht eingereicht werden. Prüfe deinen Zugang und versuche es erneut.' }
-  return { success: 'Dein Beitrag ist eingegangen. Er wird vor der Freigabe geprüft.' }
+  return { success: shared ? 'Vielen Dank für deinen Beitrag zu Casa del Holei!' : 'Dein Beitrag ist eingegangen. Er wird vor der Freigabe geprüft.' }
 }
 
 export async function processContribution(id: string, _: FormState, values: FormData): Promise<FormState> {
@@ -91,4 +94,23 @@ export async function cleanupGuestUploads(): Promise<FormState> {
   const result = await cleanDetachedGuestMedia(projectId)
   if (result.error) return { error: result.error }
   return { success: result.count ? `Bereinigte abgelaufene Dateien: ${result.count}.` : 'Es gibt keine abgelaufenen Dateien zur Bereinigung.' }
+}
+
+export async function reviewContribution(id: string, operation: 'approved' | 'rejected'): Promise<FormState> {
+  const { client, projectId } = await requireProjectAdmin()
+  if (!isUuid(id) || (operation !== 'approved' && operation !== 'rejected')) return { error: 'Ungültige Aktion.' }
+  const { data: row } = await client.from('visitor_contributions').select('day_id')
+    .eq('id', id).eq('project_id', projectId).eq('status', 'pending').maybeSingle()
+  if (!row) return { error: 'Dieser Beitrag wurde bereits bearbeitet.' }
+  if (operation === 'approved') {
+    const { data: day } = row.day_id ? await client.from('journal_publications').select('day_id')
+      .eq('day_id', row.day_id).eq('project_id', projectId).maybeSingle() : { data: null }
+    if (!day) return { error: 'Ordne den Beitrag zuerst einem veröffentlichten Bautag zu.' }
+  }
+  const { data, error } = await client.from('visitor_contributions').update({ status: operation })
+    .eq('id', id).eq('project_id', projectId).eq('status', 'pending').select('id').maybeSingle()
+  if (error || !data) return { error: 'Der Beitrag konnte nicht geprüft werden.' }
+  revalidatePath('/admin/medieneingang')
+  revalidatePath('/admin')
+  return { success: operation === 'approved' ? 'Beitrag freigegeben.' : 'Beitrag abgelehnt.' }
 }

@@ -5,10 +5,11 @@ import { getVisitor } from '@/lib/visitor'
 import { supabaseConfig } from '@/lib/supabase/config'
 import { isUuid } from '@/lib/journal'
 import { makePhotoPreview } from '@/lib/media-processing'
-import { makeVideoPreview, UnsupportedVideo } from '@/lib/video-processing'
+import { makeVideoPreview, UnsupportedVideo, validatesAudioTrack } from '@/lib/video-processing'
+import { matchesAudioHeader, matchesPdf } from '@/lib/private-attachment'
 import { storageService } from '@/lib/supabase/storage-service'
 import {
-  guestOriginals, guestPreviews, guestTypes, mediaSizeLimit, pathForGuestAsset,
+  guestOriginals, guestPreviews, guestTypes, isPrivateGuestAttachment, mediaSizeLimit, pathForGuestAsset,
   type GuestMime, type GuestPreviewMime, type GuestState,
 } from '@/lib/guest-media-fields'
 import type { PhotoType } from '@/lib/media-fields'
@@ -25,7 +26,7 @@ export async function reserveGuestUpload(batch: string, id: string, file: { name
   if (!validId(batch) || !validId(id) || !file || typeof file.name !== 'string' || file.name.length > 200 ||
       !file.name.trim() || !guestTypes.includes(file.mime as GuestMime) ||
       !Number.isInteger(file.size) || file.size < 1 || file.size > mediaSizeLimit(file.mime as GuestMime)) {
-    return { error: 'Wähle ein unterstütztes Foto bis 12 MiB oder ein MP4/MOV bis 40 MiB.' }
+    return { error: 'Wähle ein Foto, PDF oder Audio bis 12 MiB oder ein MP4/MOV bis 40 MiB.' }
   }
 
   const { data: row } = await service.rpc('reserve_guest_media', {
@@ -73,11 +74,23 @@ export async function finishGuestUpload(batch: string, id: string) {
     return { error: 'Die tatsächliche Dateigröße stimmt nicht überein. Wähle die Datei erneut aus.' }
   }
 
+  if (isPrivateGuestAttachment(row.original_mime)) {
+    const source = Buffer.from(await original.data.arrayBuffer())
+    const valid = row.original_mime === 'application/pdf' ? matchesPdf(source)
+      : matchesAudioHeader(source, row.original_mime) && await validatesAudioTrack(source, row.original_mime)
+    if (!valid) {
+      await complete('invalid')
+      return { error: 'Der Inhalt konnte nicht als unterstütztes PDF oder Audio geprüft werden.' }
+    }
+    if (!await complete('original_only')) return { error: 'Die Prüfung konnte nicht abgeschlossen werden.' }
+    return { state: 'original_only' } as const
+  }
   const video = row.original_mime.startsWith('video/')
   let preview: Buffer | null
   try {
     const source = Buffer.from(await original.data.arrayBuffer())
-    preview = video ? await makeVideoPreview(source) : (await makePhotoPreview(source, row.original_mime as PhotoType)).preview
+    const quality = video ? undefined : (await service.rpc('archive_photo_quality', { p_project: row.project_id })).data ?? undefined
+    preview = video ? await makeVideoPreview(source) : (await makePhotoPreview(source, row.original_mime as PhotoType, quality)).preview
   } catch (error) {
     if (video && !(error instanceof UnsupportedVideo)) {
       await complete('reserved')

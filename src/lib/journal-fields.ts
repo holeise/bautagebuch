@@ -15,7 +15,7 @@ export const journalFields = {
 export const blockLabels = { text: 'Text', heading: 'Überschrift', quote: 'Zitat', image: 'Bild', gallery: 'Galerie', video: 'Video' }
 
 export type JournalBlock = { kind: keyof typeof blockLabels; text: string; mediaIds?: string[] }
-export type InlineMedia = { id: string; caption: string; kind: 'photo' | 'guest-photo' | 'guest-video'; shared: boolean; annotations?: Annotation[] }
+export type InlineMedia = { id: string; caption: string; kind: 'photo' | 'video' | 'guest-photo' | 'guest-video'; shared: boolean; annotations?: Annotation[] }
 
 export function isMediaBlock(kind: JournalBlock['kind']) {
   return kind === 'image' || kind === 'gallery' || kind === 'video'

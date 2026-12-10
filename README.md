@@ -1,4 +1,7 @@
-# Unser Hausbau
+# Casa del Holei
+
+Für das vorhandene Projekt **Bautagebuch-2** mit Migrationen 001–025 genügt das einmalige [SQL-Upgrade](supabase/upgrade_phase_4.sql) und das aktualisierte Preview des bestehenden Branches `phase-3-icloud`. Die Schritte für iPhone und iPad stehen im [Entwicklungsbericht](PHASE_04_BERICHT.md#aktualisierung-am-ipad).
+
 
 Unser Zuhause. Unsere Geschichte.
 
@@ -6,7 +9,7 @@ Der Entwicklungsbranch für Version 2.0 enthält private Besucherzugänge, Gastm
 
 ## Lokal starten
 
-Node.js 22 oder neuer und npm werden benötigt. Ohne Supabase erscheint ein neutraler Zugangshinweis. Für Zugang zum Adminbereich ist ein bestätigtes Supabase-Konto mit Projektmitgliedschaft erforderlich.
+Node.js 22.13 oder neuer und npm werden benötigt. Ohne Supabase erscheint ein neutraler Zugangshinweis. Für Zugang zum Adminbereich ist ein bestätigtes Supabase-Konto mit Projektmitgliedschaft erforderlich.
 
 ```sh
 npm ci
@@ -38,7 +41,7 @@ Die App läuft unter `http://localhost:3000`. Kopiere für die Anbindung `.env.e
    ),
    settings as (
      insert into public.project_public_settings (project_id, name)
-     select id, 'Unser Hausbau' from new_project
+     select id, 'Casa del Holei' from new_project
    )
    insert into public.project_members (project_id, user_id)
    select id, 'ADMIN_UUID_HIER_EINSETZEN'::uuid from new_project;
@@ -104,3 +107,15 @@ Prüfe die privaten Buckets `house-originals`, `house-previews`, `house-guest-or
 Die App lässt sich über `/installieren` zum iOS-Home-Bildschirm hinzufügen. Der Service Worker hält private Inhalte aus dem Offline-Cache heraus.
 
 [Backup und Wiederherstellung](BACKUP.md) · [Optionale Wetter- und KI-Dienste](PHASE_02_FORTSETZUNG.md#optionale-dienste)
+
+## Phase 3 ausprobieren
+
+Die Weiterentwicklung liegt auf `phase-3-icloud` und bleibt standardmäßig privat. Für die bestehende Vorschau des Projekts Bautagebuch-2 gilt das [einmalige Upgrade](DEPLOYMENT.md#bestehendes-preview-aktualisieren--casa-del-holei). Isolierte Entwicklungs- und Gerätetests sind in der [Deployment-Anleitung](DEPLOYMENT.md) und der [Geräte-Checkliste](ACCEPTANCE_CHECKLIST.md) beschrieben.
+
+- [iCloud auf iPad, iPhone und Mac](ICLOUD_SETUP.md)
+- [Mac-Menüleistenclient lokal bauen und verbinden](MACOS_SYNC_SETUP.md)
+- [Archiv und Wiederherstellung](BACKUP.md)
+- [Umsetzung und verbleibende Anforderungen](CODEX_PHASE_03.md)
+- [Entwicklungsbericht Phase 3](PHASE_03_BERICHT.md)
+
+Der Production Build kann in Umgebungen mit eingeschränkten lokalen Sockets per `npm run build -- --webpack` ausgeführt werden. Das Hilfsskript für den lokalen ZIP-Zusammenbau benötigt Python 3.9 oder neuer. Seine isolierten Tests laufen mit `python3 tests/archive-assembly.test.py`.
